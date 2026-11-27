@@ -25,6 +25,7 @@ extern "C" {
 #include <libavutil/hwcontext.h>
 #include <libavutil/hwcontext_d3d11va.h>
 #include <libavutil/imgutils.h>
+#include <libavutil/intreadwrite.h>
 #include <libavutil/opt.h>
 #include <libswresample/swresample.h>
 #include <libswscale/swscale.h>
@@ -78,6 +79,26 @@ using Codec = std::unique_ptr<AVCodecContext, CodecDelete>;
 using Buffer = std::unique_ptr<AVBufferRef, BufferDelete>;
 inline Frame make_frame() { auto* p = av_frame_alloc(); if (!p) throw std::bad_alloc(); return Frame(p); }
 inline Packet make_packet() { auto* p = av_packet_alloc(); if (!p) throw std::bad_alloc(); return Packet(p); }
+
+// Cropping the container asks for (MP4 'clap'): the AMF AV1 encoder pads e.g. 1922 to 1928 and asks for the 6 padded
+// columns to be cropped. Decoders return the full coded picture, so without this the padding shows as a green stripe.
+struct Crop { int full_width = 0, full_height = 0, top = 0, bottom = 0, left = 0, right = 0; };
+inline Crop container_crop(const AVCodecParameters* par) {
+    const AVPacketSideData* data = av_packet_side_data_get(par->coded_side_data, par->nb_coded_side_data, AV_PKT_DATA_FRAME_CROPPING);
+    if (!data || data->size < 16) return {};
+    uint32_t top = AV_RL32(data->data), bottom = AV_RL32(data->data + 4), left = AV_RL32(data->data + 8), right = AV_RL32(data->data + 12);
+    if (par->width < 2 || par->height < 2 || uint64_t(left) + right >= uint64_t(par->width) || uint64_t(top) + bottom >= uint64_t(par->height))
+        return {};
+    return {par->width, par->height, int(top), int(bottom), int(left), int(right)};
+}
+inline int cropped_width(const Crop& crop, int width) { return crop.full_width == width ? width - crop.left - crop.right : width; }
+inline int cropped_height(const Crop& crop, int height) { return crop.full_height == height ? height - crop.top - crop.bottom : height; }
+// Crops a system-memory frame in place, only while it still has the full coded size (never twice).
+inline void apply_crop(AVFrame* frame, const Crop& crop) {
+    if (frame->width != crop.full_width || frame->height != crop.full_height || !(crop.top | crop.bottom | crop.left | crop.right)) return;
+    frame->crop_top = crop.top; frame->crop_bottom = crop.bottom; frame->crop_left = crop.left; frame->crop_right = crop.right;
+    if (av_frame_apply_cropping(frame, AV_FRAME_CROP_UNALIGNED) < 0) frame->crop_top = frame->crop_bottom = frame->crop_left = frame->crop_right = 0;
+}
 struct Handle {
     HANDLE value = nullptr;
     explicit Handle(HANDLE value = nullptr) : value(value) {}

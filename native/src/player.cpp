@@ -162,6 +162,7 @@ struct AudioPlayback {
 
 struct PlayerImpl {
     AVFormatContext* format = nullptr;
+    Crop crop; // Container cropping, applied to every frame shown.
     int video_stream_idx = -1;
     int audio_stream_idx = -1;
     Codec video_codec;
@@ -202,6 +203,7 @@ struct PlayerImpl {
             if (av_hwframe_transfer_data(downloaded.get(), frame, 0) < 0) return;
             source = downloaded.get();
         }
+        apply_crop(source, crop);
         sws = sws_getCachedContext(sws, source->width, source->height, static_cast<AVPixelFormat>(source->format),
                                    out_width, out_height, AV_PIX_FMT_BGRA, SWS_BILINEAR, nullptr, nullptr, nullptr);
         if (!sws) return;
@@ -388,6 +390,48 @@ static AVPixelFormat prefer_d3d11(AVCodecContext* codec, const AVPixelFormat* fo
     return avcodec_default_get_format(codec, formats);
 }
 
+// The decoder FFmpeg prefers for a codec can be software-only and ignore hw_device_ctx (libdav1d for AV1),
+// so look for one that has a D3D11VA configuration (the native av1, h264, hevc decoders).
+static const AVCodec* d3d11_decoder(AVCodecID id) {
+    void* it = nullptr;
+    while (const AVCodec* codec = av_codec_iterate(&it)) {
+        if (codec->id != id || !av_codec_is_decoder(codec)) continue;
+        for (int i = 0; const AVCodecHWConfig* config = avcodec_get_hw_config(codec, i); ++i)
+            if (config->device_type == AV_HWDEVICE_TYPE_D3D11VA && (config->methods & AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX))
+                return codec;
+    }
+    return nullptr;
+}
+
+// True when the decoder outputs a D3D11 frame for this file on this GPU. A GPU without the codec's decode profile
+// makes the native av1 decoder fail outright (it has no software path), so this is checked before playback.
+static bool decodes_on_gpu(const std::string& filename, int stream, const AVCodec* decoder, AVBufferRef* gpu) {
+    AVFormatContext* format = nullptr;
+    if (avformat_open_input(&format, filename.c_str(), nullptr, nullptr) < 0) return false;
+    bool ok = false;
+    Codec codec(avcodec_alloc_context3(decoder));
+    Packet packet(av_packet_alloc());
+    Frame frame(av_frame_alloc());
+    if (codec && packet && frame && avformat_find_stream_info(format, nullptr) >= 0 && stream < static_cast<int>(format->nb_streams) &&
+        avcodec_parameters_to_context(codec.get(), format->streams[stream]->codecpar) >= 0) {
+        codec->hw_device_ctx = av_buffer_ref(gpu);
+        codec->get_format = prefer_d3d11;
+        codec->thread_count = 1;
+        if (codec->hw_device_ctx && avcodec_open2(codec.get(), decoder, nullptr) >= 0) {
+            for (int read = 0; read < 256 && av_read_frame(format, packet.get()) >= 0; ++read) {
+                int sent = packet->stream_index == stream ? avcodec_send_packet(codec.get(), packet.get()) : 0;
+                av_packet_unref(packet.get());
+                if (sent < 0 && sent != AVERROR(EAGAIN)) break;
+                int got = avcodec_receive_frame(codec.get(), frame.get());
+                if (got == 0) { ok = frame->format == AV_PIX_FMT_D3D11; break; }
+                if (got != AVERROR(EAGAIN)) break;
+            }
+        }
+    }
+    avformat_close_input(&format);
+    return ok;
+}
+
 hr_player* player_open(const wchar_t* path, int32_t* width, int32_t* height, double* duration) {
     if (!path || !width || !height || !duration) throw std::runtime_error("Invalid player arguments.");
     auto player = std::make_unique<PlayerImpl>();
@@ -400,13 +444,20 @@ hr_player* player_open(const wchar_t* path, int32_t* width, int32_t* height, dou
     player->video_stream_idx = av_find_best_stream(player->format, AVMEDIA_TYPE_VIDEO, -1, -1, &v_decoder, 0);
     avcheck(player->video_stream_idx, "Find video stream");
 
-    player->video_codec = Codec(avcodec_alloc_context3(v_decoder));
-    if (!player->video_codec) throw std::bad_alloc();
-    avcheck(avcodec_parameters_to_context(player->video_codec.get(), player->format->streams[player->video_stream_idx]->codecpar), "Configure video decoder");
-    // Decode on the GPU through D3D11VA when the device and driver support the stream; FFmpeg falls back to the
-    // software decoder by itself when get_format is not offered D3D11 or the hardware setup fails.
+    // Decode on the GPU through D3D11VA when a decoder for this codec really does on this GPU; otherwise use the
+    // software decoder with all threads. The seek preview below always uses the software decoder.
+    const AVCodec* sw_decoder = v_decoder;
     AVBufferRef* gpu = nullptr;
-    if (av_hwdevice_ctx_create(&gpu, AV_HWDEVICE_TYPE_D3D11VA, nullptr, nullptr, 0) >= 0) {
+    const AVCodec* hw_decoder = d3d11_decoder(player->format->streams[player->video_stream_idx]->codecpar->codec_id);
+    if (hw_decoder && av_hwdevice_ctx_create(&gpu, AV_HWDEVICE_TYPE_D3D11VA, nullptr, nullptr, 0) >= 0 &&
+        !decodes_on_gpu(filename, player->video_stream_idx, hw_decoder, gpu))
+        av_buffer_unref(&gpu);
+    if (gpu) v_decoder = hw_decoder;
+
+    player->video_codec = Codec(avcodec_alloc_context3(v_decoder));
+    if (!player->video_codec) { av_buffer_unref(&gpu); throw std::bad_alloc(); }
+    avcheck(avcodec_parameters_to_context(player->video_codec.get(), player->format->streams[player->video_stream_idx]->codecpar), "Configure video decoder");
+    if (gpu) {
         player->video_codec->hw_device_ctx = gpu; // The codec context takes this reference.
         player->video_codec->get_format = prefer_d3d11;
         player->video_codec->thread_count = 1;     // Hardware decoding does not benefit from frame threads.
@@ -417,11 +468,11 @@ hr_player* player_open(const wchar_t* path, int32_t* width, int32_t* height, dou
 
     if (avformat_open_input(&player->preview_format, filename.c_str(), nullptr, nullptr) >= 0) {
         if (avformat_find_stream_info(player->preview_format, nullptr) >= 0) {
-            player->preview_codec = Codec(avcodec_alloc_context3(v_decoder));
+            player->preview_codec = Codec(avcodec_alloc_context3(sw_decoder));
             if (player->preview_codec) {
                 avcodec_parameters_to_context(player->preview_codec.get(), player->preview_format->streams[player->video_stream_idx]->codecpar);
                 player->preview_codec->thread_count = 2;
-                avcodec_open2(player->preview_codec.get(), v_decoder, nullptr);
+                avcodec_open2(player->preview_codec.get(), sw_decoder, nullptr);
             }
         }
     }
@@ -440,8 +491,9 @@ hr_player* player_open(const wchar_t* path, int32_t* width, int32_t* height, dou
         }
     }
 
-    int raw_w = player->video_codec->width;
-    int raw_h = player->video_codec->height;
+    player->crop = container_crop(player->format->streams[player->video_stream_idx]->codecpar);
+    int raw_w = cropped_width(player->crop, player->video_codec->width);
+    int raw_h = cropped_height(player->crop, player->video_codec->height);
     if (raw_w < 2 || raw_h < 2) throw std::runtime_error("Invalid video dimensions.");
 
     player->out_width = raw_w;
@@ -592,6 +644,7 @@ void player_preview(hr_player* ptr, double seconds, int32_t max_width,
     }
 
     if (!decoded || best_frame->width < 1 || best_frame->height < 1) throw std::runtime_error("No decodable preview frame.");
+    apply_crop(best_frame.get(), player->crop);
 
     *width = std::min(max_width, best_frame->width);
     *height = std::max(1, static_cast<int>(av_rescale(best_frame->height, *width, best_frame->width)));

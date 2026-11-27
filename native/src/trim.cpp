@@ -12,7 +12,7 @@ using Sws = std::unique_ptr<SwsContext, SwsDelete>;
 // The H.264 encoder for a frame-accurate cut: the first GPU encoder that opens on this machine, so a trim does
 // not load the CPU, else libx264. Every candidate takes system-memory frames; no D3D11 device is needed.
 // Quality targets the source: about its bitrate, capped at 1.5x, with an IDR on the first frame.
-static Codec open_trim_encoder(const AVCodecContext* dec, const AVStream* source, int64_t container_bitrate) {
+static Codec open_trim_encoder(const AVCodecContext* dec, const AVStream* source, int64_t container_bitrate, const Crop& crop) {
     struct Candidate { const char* name; AVPixelFormat format; std::vector<std::pair<const char*, const char*>> options; };
     const Candidate candidates[] = {
         {"h264_nvenc", AV_PIX_FMT_NV12, {{"preset", "p5"}, {"tune", "hq"}, {"rc", "vbr"}, {"forced-idr", "1"}}},
@@ -30,8 +30,9 @@ static Codec open_trim_encoder(const AVCodecContext* dec, const AVStream* source
         if (!encoder) continue;
         Codec enc(avcodec_alloc_context3(encoder));
         if (!enc) throw std::bad_alloc();
-        enc->width = dec->width;
-        enc->height = dec->height;
+        // The visible picture only: padding the source container crops away must not be re-encoded into the clip.
+        enc->width = cropped_width(crop, dec->width) & ~1;
+        enc->height = cropped_height(crop, dec->height) & ~1;
         enc->pix_fmt = candidate.format;
         enc->framerate = fps;
         // Source time base keeps variable-frame-rate capture timing intact.
@@ -189,6 +190,7 @@ void trim(const wchar_t* source_path, const wchar_t* target_path,
 
     Codec dec_ctx;
     Codec enc_ctx;
+    const Crop crop = container_crop(in_vst->codecpar);
     if (need_reencode) {
         const AVCodec* decoder = avcodec_find_decoder(in_vst->codecpar->codec_id);
         if (!decoder) {
@@ -199,7 +201,7 @@ void trim(const wchar_t* source_path, const wchar_t* target_path,
         avcheck(avcodec_parameters_to_context(dec_ctx.get(), in_vst->codecpar), "Configure video decoder parameters");
         dec_ctx->thread_count = 0; // Let FFmpeg pick the thread count for this machine.
         avcheck(avcodec_open2(dec_ctx.get(), decoder, nullptr), "Open video decoder for trim");
-        enc_ctx = open_trim_encoder(dec_ctx.get(), in_vst, input.format->bit_rate);
+        enc_ctx = open_trim_encoder(dec_ctx.get(), in_vst, input.format->bit_rate, crop);
     }
 
     TrimOutputGuard output(target_path);
@@ -375,6 +377,7 @@ void trim(const wchar_t* source_path, const wchar_t* target_path,
             return;
         }
 
+        apply_crop(frame, crop);
         AVFrame* frame_to_send = frame;
         if (frame->format != enc_ctx->pix_fmt ||
             frame->width != enc_ctx->width ||

@@ -95,6 +95,7 @@ void thumbnail(const wchar_t* path, int max_width, uint8_t** pixels, int* width,
         av_packet_unref(packet.get());
     }
     if (!decoded || frame->width < 1 || frame->height < 1) throw std::runtime_error("No decodable thumbnail frame.");
+    apply_crop(frame.get(), container_crop(input.value->streams[video]->codecpar));
     *width = std::min(max_width, frame->width);
     *height = std::max(1, static_cast<int>(av_rescale(frame->height, *width, frame->width)));
     *stride = *width * 4;
