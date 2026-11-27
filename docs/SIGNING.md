@@ -49,7 +49,5 @@ In the repository settings (Secrets and variables > Actions):
 Push a `v*` tag. The `windows-build` job then runs `Build.ps1 -RuntimeOnly`, signs `HuntReplay.Media.dll`,
 runs `Build.ps1 -UseExistingRuntime` (the hash manifest is written after signing), signs the exe and publishes it.
 
-## Known gap
-
-SignPath signs only binaries built from this repository, so the FFmpeg DLLs stay unsigned and Smart App Control can
-still block them. Closing that needs FFmpeg linked statically into HuntReplay.Media.dll.
+FFmpeg is built from source by vcpkg and linked statically into HuntReplay.Media.dll, so the DLL and the exe are the
+only binaries to sign.

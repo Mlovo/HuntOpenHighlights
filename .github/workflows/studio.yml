@@ -23,13 +23,15 @@ jobs:
       - run: python3 tools/CheckSource.py
   windows-build:
     runs-on: windows-2022
-    timeout-minutes: 35
+    # The first build compiles FFmpeg from source; later runs restore it from the vcpkg cache below.
+    timeout-minutes: 120
     permissions:
       contents: write
       actions: read # SignPath reads the job details and downloads the unsigned artifacts
     env:
       # Sign only tagged releases, and only once the SignPath repository variables exist.
       SIGN: ${{ startsWith(github.ref, 'refs/tags/v') && vars.SIGNPATH_ORGANIZATION_ID != '' }}
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/.cache/vcpkg-archives
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
@@ -37,14 +39,14 @@ jobs:
           dotnet-version: '8.0.x'
       - uses: actions/cache@v6
         with:
-          path: .cache/downloads
-          key: ffmpeg-${{ runner.os }}-${{ hashFiles('tools/ffmpeg.lock.json') }}
+          path: .cache/vcpkg-archives
+          key: vcpkg-${{ runner.os }}-${{ hashFiles('native/vcpkg.json') }}
       - name: Build WGC / WASAPI engine and self-contained WPF executable
         if: env.SIGN != 'true'
         shell: pwsh
         run: ./tools/Build.ps1
       # Signed release: build the native runtime, sign our own DLL, then embed it and sign the exe.
-      # SignPath signs only binaries built from this repository, so the FFmpeg DLLs stay unsigned.
+      # FFmpeg is linked statically, so this one DLL is the whole native runtime.
       - name: Build native runtime
         if: env.SIGN == 'true'
         shell: pwsh

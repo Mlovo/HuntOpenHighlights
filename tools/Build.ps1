@@ -2,7 +2,6 @@
 [CmdletBinding()]
 param(
     [ValidateSet('Debug','Release')][string]$Configuration = 'Release',
-    [string]$FFmpegArchive = '',
     [switch]$Offline,
     [switch]$SkipTests,
     [switch]$NoPublish,
@@ -42,14 +41,34 @@ $Runtime = Join-Path $Root 'artifacts/runtime'
 if ($UseExistingRuntime) {
     if (!(Test-Path (Join-Path $Runtime 'HuntReplay.Media.dll'))) { throw 'No runtime to reuse. Run Build.ps1 -RuntimeOnly first.' }
 } else {
-    & (Join-Path $PSScriptRoot 'PrepareFFmpeg.ps1') -ArchivePath $FFmpegArchive -Offline:$Offline
+    # vcpkg builds FFmpeg from source with MSVC (native/vcpkg.json), pinned to the builtin-baseline commit.
+    # Built packages are cached (VCPKG_DEFAULT_BINARY_CACHE, else %LOCALAPPDATA%/vcpkg/archives); only the first build is slow.
+    $Vcpkg = Join-Path $Root '.cache/vcpkg'
+    if ($env:VCPKG_DEFAULT_BINARY_CACHE) { New-Item $env:VCPKG_DEFAULT_BINARY_CACHE -ItemType Directory -Force | Out-Null }
+    $Baseline = (Get-Content 'native/vcpkg.json' -Raw | ConvertFrom-Json).'builtin-baseline'
+    if (!(Test-Path (Join-Path $Vcpkg '.git'))) {
+        if ($Offline) { throw "Offline: clone https://github.com/microsoft/vcpkg into $Vcpkg first." }
+        Invoke-Checked 'git' @('clone','--quiet','https://github.com/microsoft/vcpkg',$Vcpkg)
+    }
+    # --quiet: no stderr, which Windows PowerShell would turn into a terminating error here.
+    & git -C $Vcpkg rev-parse --quiet --verify "$Baseline^{commit}" | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        if ($Offline) { throw "Offline: vcpkg commit $Baseline is missing in $Vcpkg." }
+        Invoke-Checked 'git' @('-C',$Vcpkg,'fetch','--quiet','origin')
+    }
+    Invoke-Checked 'git' @('-C',$Vcpkg,'-c','advice.detachedHead=false','checkout','--quiet',$Baseline)
+    if (!(Test-Path (Join-Path $Vcpkg 'vcpkg.exe'))) { Invoke-Checked (Join-Path $Vcpkg 'bootstrap-vcpkg.bat') @('-disableMetrics') }
+    # A build tree configured without the vcpkg toolchain cannot switch to it; start that one over.
+    $Cache = 'artifacts/native/CMakeCache.txt'
+    if ((Test-Path $Cache) -and !(Select-String -LiteralPath $Cache -Pattern 'vcpkg.cmake' -SimpleMatch -Quiet)) {
+        Remove-Item -LiteralPath 'artifacts/native' -Recurse -Force
+    }
     # Without -G, CMake reuses the generator of an existing build tree or picks the newest Visual Studio installed.
-    Invoke-Checked 'cmake' @('-S','native','-B','artifacts/native','-A','x64',"-DFFMPEG_ROOT=$Root/native/vendor/ffmpeg")
+    Invoke-Checked 'cmake' @('-S','native','-B','artifacts/native','-A','x64',"-DCMAKE_TOOLCHAIN_FILE=$Vcpkg/scripts/buildsystems/vcpkg.cmake")
     Invoke-Checked 'cmake' @('--build','artifacts/native','--config',$Configuration,'--parallel')
     if (Test-Path $Runtime) { Remove-Item -LiteralPath $Runtime -Recurse -Force }
     New-Item $Runtime -ItemType Directory -Force | Out-Null
     Copy-Item "artifacts/native/$Configuration/HuntReplay.Media.dll" $Runtime
-    Copy-Item 'native/vendor/ffmpeg/bin/*.dll' $Runtime
 }
 if ($RuntimeOnly) {
     Write-Host "Native runtime ready for signing: $Runtime"
@@ -80,7 +99,11 @@ Copy-Item 'LICENSE','THIRD_PARTY_NOTICES.md' $Publish
 $Licenses = Join-Path $Publish 'licenses'
 New-Item $Licenses -ItemType Directory -Force | Out-Null
 Copy-Item 'licenses/*' $Licenses
-Get-ChildItem 'native/vendor/ffmpeg' -File | Where-Object { $_.Name -match '^(LICENSE|COPYING)' } | Copy-Item -Destination $Licenses
+# FFmpeg and its codec libraries are linked into HuntReplay.Media.dll; ship each one's license text.
+Get-ChildItem 'artifacts/native/vcpkg_installed/x64-windows-static/share' -Directory | ForEach-Object {
+    $Copyright = Join-Path $_.FullName 'copyright'
+    if (Test-Path $Copyright) { Copy-Item $Copyright (Join-Path $Licenses "$($_.Name).txt") }
+}
 $Exe = Join-Path $Publish 'HuntReplayStudio.exe'
 (Get-FileHash $Exe -Algorithm SHA256).Hash.ToLowerInvariant() + '  HuntReplayStudio.exe' | Set-Content (Join-Path $Publish 'SHA256SUMS.txt') -Encoding Ascii
 Write-Host "`nPortable self-contained executable: $Exe" -ForegroundColor Green

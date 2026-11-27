@@ -40,7 +40,7 @@ It automatically captures highlights (kills, deaths, downs) directly from the ga
 5. Your clips stay in `Videos\HuntHighlights` (or the folder you chose). Delete them only if you no longer want them.
 
 ### 🛠 Building from Source
-**Requirements:** Windows 10/11 x64, .NET 8 SDK, CMake 3.25+, Visual Studio 2022 / Build Tools (C++ workload).
+**Requirements:** Windows 10/11 x64, .NET 8 SDK, CMake 3.25+, Visual Studio 2022 / Build Tools (C++ workload), Git. The first build compiles FFmpeg from source with vcpkg (30-60 minutes); later builds reuse it.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\tools\Build.ps1
@@ -83,7 +83,7 @@ The output portable executable will be placed in `artifacts\publish\HuntReplaySt
 5. Клипы остаются в `Видео\HuntHighlights` (или в выбранной вами папке). Удаляйте их, только если они больше не нужны.
 
 ### 🛠 Сборка из исходников
-**Требования:** Windows 10/11 x64, .NET 8 SDK, CMake 3.25+, Visual Studio 2022 (компоненты C++).
+**Требования:** Windows 10/11 x64, .NET 8 SDK, CMake 3.25+, Visual Studio 2022 (компоненты C++), Git. Первая сборка компилирует FFmpeg из исходников через vcpkg (30-60 минут), следующие берут его из кэша.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\tools\Build.ps1

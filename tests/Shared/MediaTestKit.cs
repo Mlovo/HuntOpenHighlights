@@ -9,7 +9,7 @@ namespace HuntReplay.TestShared;
 /// </summary>
 internal static class MediaTestKit
 {
-    /// <summary>A file under the repository (e.g. native/vendor/ffmpeg/bin/ffmpeg.exe), searched upward from the test binaries.</summary>
+    /// <summary>A file under the repository (e.g. artifacts/native/vcpkg_installed/...), searched upward from the test binaries.</summary>
     public static string? TryFindRepoFile(params string[] relative)
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
@@ -22,7 +22,8 @@ internal static class MediaTestKit
     }
 
     public static string? TryResolveBundledTool(string toolName) =>
-        TryFindRepoFile("native", "vendor", "ffmpeg", "bin", toolName);
+        // The ffmpeg/ffprobe tools vcpkg builds from the same static FFmpeg the engine links.
+        TryFindRepoFile("artifacts", "native", "vcpkg_installed", "x64-windows-static", "tools", "ffmpeg", toolName);
 
     public static string ResolveBundledTool(string toolName) =>
         TryResolveBundledTool(toolName) ?? throw new FileNotFoundException($"Bundled tool {toolName} not found.");

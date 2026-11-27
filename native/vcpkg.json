@@ -1,0 +1,15 @@
+{
+  "name": "huntreplay-media",
+  "description": "Static FFmpeg for HuntReplay.Media.dll; avdevice, ffmpeg and ffprobe are for the tests (lavfi inputs). builtin-baseline is the vcpkg commit Build.ps1 checks out.",
+  "builtin-baseline": "99541cc939bf01ae3c42f928266d648f5acb88fd",
+  "dependencies": [
+    {
+      "name": "ffmpeg",
+      "default-features": false,
+      "features": ["avcodec", "avdevice", "avformat", "swresample", "swscale", "gpl", "x264", "nvcodec", "amf", "qsv", "ffmpeg", "ffprobe"]
+    }
+  ],
+  "overrides": [
+    { "name": "ffmpeg", "version": "8.1.2", "port-version": 3 }
+  ]
+}

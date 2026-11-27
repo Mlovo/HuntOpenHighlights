@@ -23,9 +23,9 @@ for pattern in ("*.xaml", "*.csproj", "*.props", "*.manifest"):
 
 require(hashlib.sha256((ROOT / "bin/MessageBus.dll").read_bytes()).hexdigest() ==
         "64e300997b5796da22ad8baa49e4eb919cdc170157cbe6770279f94508a84650", "NVIDIA payload hash changed")
-lock = json.loads((ROOT / "tools/ffmpeg.lock.json").read_text())
-require(len(lock["sha256"]) == 64 and re.fullmatch("[0-9a-f]+", lock["sha256"]), "Unpinned FFmpeg archive")
-require("latest" not in lock["url"], "Floating FFmpeg release URL is not allowed")
+manifest = json.loads((ROOT / "native/vcpkg.json").read_text())
+require(re.fullmatch("[0-9a-f]{40}", manifest.get("builtin-baseline", "")) is not None, "Unpinned vcpkg baseline")
+require(any(o.get("name") == "ffmpeg" and o.get("version") for o in manifest.get("overrides", [])), "Unpinned FFmpeg version")
 
 production = list((ROOT / "src").rglob("*.cs")) + list((ROOT / "native/src").glob("*.cpp")) + list((ROOT / "native/src").glob("*.h"))
 for path in production:

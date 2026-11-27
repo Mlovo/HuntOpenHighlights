@@ -71,7 +71,7 @@ internal static class RuntimeAssets
         }
     }
 
-    // Every build with a new manifest extracts ~190 MB into a fresh folder; drop the old ones.
+    // Every build with a new manifest extracts the runtime into a fresh folder; drop the old ones.
     private static void DeleteStaleRuntimes(string current)
     {
         foreach (var dir in new DirectoryInfo(Path.GetDirectoryName(current)!).EnumerateDirectories())

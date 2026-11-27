@@ -21,21 +21,23 @@ This repository's own source is offered under MIT; see `LICENSE`.
 
 ## FFmpeg and bundled codec implementations
 
-The default build uses the **GPL shared** BtbN FFmpeg SDK because the requested
-explicit CPU fallback is `libx264`. AMF, NVENC and QSV remain driver-dependent.
+FFmpeg 8.1.2 is built from source with MSVC by vcpkg and linked **statically** into
+`HuntReplay.Media.dll`, as a **GPL** build because the requested explicit CPU fallback
+is `libx264`. AMF, NVENC and QSV remain driver-dependent.
 
-Exact binary URL, SHA-256, upstream revision and build-recipe revision are in
-`tools/ffmpeg.lock.json`. There is no `latest` resolution or download at app runtime.
-The package's DLLs are embedded; **ffmpeg.exe / ffprobe.exe are not used or bundled
-as the recording backend**.
+The FFmpeg version, enabled features and the vcpkg commit that pins every port's
+source and build recipe are in `native/vcpkg.json`. There is no `latest` resolution
+or download at app runtime. **ffmpeg.exe / ffprobe.exe are built only for tests and
+are not bundled as the recording backend.** A published build carries each linked
+library's license text in `licenses/`.
 
 Relevant source locations:
 
-- https://github.com/FFmpeg/FFmpeg/tree/330caae0c1acccd2222edc52a05940c574561ce5
-- https://github.com/BtbN/FFmpeg-Builds/tree/9acad4a9ef1583096af7836cc1e9c8cbcb4d3950
+- https://github.com/FFmpeg/FFmpeg/tree/n8.1.2
+- https://github.com/microsoft/vcpkg/tree/99541cc939bf01ae3c42f928266d648f5acb88fd (ports/ffmpeg, ports/x264, ports/libvpl, ports/ffnvcodec, ports/amd-amf)
 
 `licenses/FFmpeg-GPLv3.txt` contains upstream's GPLv3 text. Review the actual
-archive's configuration and third-party notices: optional codec libraries have
+build's configuration and third-party notices: optional codec libraries have
 their own licenses. The default combined, linked application distribution must
 comply with GPLv3-compatible obligations; the MIT grant for our source does not
 remove those obligations. Distributors must supply complete corresponding source
