@@ -34,7 +34,7 @@ library's license text in `licenses/`.
 Relevant source locations:
 
 - https://github.com/FFmpeg/FFmpeg/tree/n8.1.2
-- https://github.com/microsoft/vcpkg/tree/99541cc939bf01ae3c42f928266d648f5acb88fd (ports/ffmpeg, ports/x264, ports/libvpl, ports/ffnvcodec, ports/amd-amf)
+- https://github.com/microsoft/vcpkg/tree/99541cc939bf01ae3c42f928266d648f5acb88fd (ports/ffmpeg, ports/x264, ports/dav1d, ports/libvpl, ports/ffnvcodec, ports/amd-amf)
 
 `licenses/FFmpeg-GPLv3.txt` contains upstream's GPLv3 text. Review the actual
 build's configuration and third-party notices: optional codec libraries have

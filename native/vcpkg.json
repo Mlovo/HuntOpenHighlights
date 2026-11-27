@@ -6,7 +6,7 @@
     {
       "name": "ffmpeg",
       "default-features": false,
-      "features": ["avcodec", "avdevice", "avformat", "swresample", "swscale", "gpl", "x264", "nvcodec", "amf", "qsv", "ffmpeg", "ffprobe"]
+      "features": ["avcodec", "avdevice", "avformat", "swresample", "swscale", "gpl", "x264", "dav1d", "nvcodec", "amf", "qsv", "ffmpeg", "ffprobe"]
     }
   ],
   "overrides": [
