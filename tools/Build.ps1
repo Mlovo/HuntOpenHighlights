@@ -5,7 +5,11 @@ param(
     [string]$FFmpegArchive = '',
     [switch]$Offline,
     [switch]$SkipTests,
-    [switch]$NoPublish
+    [switch]$NoPublish,
+    # Release signing: -RuntimeOnly stops once artifacts/runtime holds the DLLs, so CI can sign them;
+    # -UseExistingRuntime then resumes from those (signed) DLLs instead of rebuilding them.
+    [switch]$RuntimeOnly,
+    [switch]$UseExistingRuntime
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -34,15 +38,24 @@ $Signature = Get-AuthenticodeSignature 'bin/MessageBus.dll'
 if ($Signature.Status -ne 'Valid' -or $Signature.SignerCertificate.Subject -notmatch 'NVIDIA Corporation') {
     throw "MessageBus.dll signature check failed: $($Signature.Status). No unsigned replacement will be embedded."
 }
-& (Join-Path $PSScriptRoot 'PrepareFFmpeg.ps1') -ArchivePath $FFmpegArchive -Offline:$Offline
-# Without -G, CMake reuses the generator of an existing build tree or picks the newest Visual Studio installed.
-Invoke-Checked 'cmake' @('-S','native','-B','artifacts/native','-A','x64',"-DFFMPEG_ROOT=$Root/native/vendor/ffmpeg")
-Invoke-Checked 'cmake' @('--build','artifacts/native','--config',$Configuration,'--parallel')
 $Runtime = Join-Path $Root 'artifacts/runtime'
-if (Test-Path $Runtime) { Remove-Item -LiteralPath $Runtime -Recurse -Force }
-New-Item $Runtime -ItemType Directory -Force | Out-Null
-Copy-Item "artifacts/native/$Configuration/HuntReplay.Media.dll" $Runtime
-Copy-Item 'native/vendor/ffmpeg/bin/*.dll' $Runtime
+if ($UseExistingRuntime) {
+    if (!(Test-Path (Join-Path $Runtime 'HuntReplay.Media.dll'))) { throw 'No runtime to reuse. Run Build.ps1 -RuntimeOnly first.' }
+} else {
+    & (Join-Path $PSScriptRoot 'PrepareFFmpeg.ps1') -ArchivePath $FFmpegArchive -Offline:$Offline
+    # Without -G, CMake reuses the generator of an existing build tree or picks the newest Visual Studio installed.
+    Invoke-Checked 'cmake' @('-S','native','-B','artifacts/native','-A','x64',"-DFFMPEG_ROOT=$Root/native/vendor/ffmpeg")
+    Invoke-Checked 'cmake' @('--build','artifacts/native','--config',$Configuration,'--parallel')
+    if (Test-Path $Runtime) { Remove-Item -LiteralPath $Runtime -Recurse -Force }
+    New-Item $Runtime -ItemType Directory -Force | Out-Null
+    Copy-Item "artifacts/native/$Configuration/HuntReplay.Media.dll" $Runtime
+    Copy-Item 'native/vendor/ffmpeg/bin/*.dll' $Runtime
+}
+if ($RuntimeOnly) {
+    Write-Host "Native runtime ready for signing: $Runtime"
+    exit 0
+}
+# Hashed after any signing, because a signature changes the file.
 $Manifest = Get-ChildItem $Runtime -Filter '*.dll' | Sort-Object Name | ForEach-Object {
     "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $_.Name
 }

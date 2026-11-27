@@ -2,7 +2,7 @@
 
 ![HuntReplay Studio Overview](docs/screenshot.png)
 
-[English](#english) | [Русский](#русский)
+[English](#english) | [Русский](#русский) | [Code signing policy](#code-signing-policy)
 
 ---
 
@@ -31,6 +31,13 @@ It automatically captures highlights (kills, deaths, downs) directly from the ga
 
 > **Note for NVIDIA Users:**  
 > If you have GeForce Experience or NVIDIA App installed, disable auto-highlights in their overlay settings (*Settings ➔ Highlights ➔ Off*) so they don't conflict with HuntReplay Studio.
+
+### Uninstalling
+1. In **Diagnostics**, click **Restore registry ↗ UAC**. This puts back the NVIDIA registry values saved at setup and deletes `C:\NvidiaShim\MessageBus.dll` if HuntReplay Studio created it.
+2. In **Settings**, turn off **Start with Windows**.
+3. Exit the app from the tray icon and delete `HuntReplayStudio.exe`.
+4. Delete `%LOCALAPPDATA%\HuntReplayStudio` (settings, clip library, extracted DLLs) and `%ProgramData%\HuntReplayStudio` (setup backup, logs).
+5. Your clips stay in `Videos\HuntHighlights` (or the folder you chose). Delete them only if you no longer want them.
 
 ### 🛠 Building from Source
 **Requirements:** Windows 10/11 x64, .NET 8 SDK, CMake 3.25+, Visual Studio 2022 / Build Tools (C++ workload).
@@ -68,6 +75,13 @@ The output portable executable will be placed in `artifacts\publish\HuntReplaySt
 > **Примечание для владельцев видеокарт NVIDIA:**  
 > Если у вас установлен GeForce Experience или NVIDIA App, отключите автоматическую запись хайлайтов в оверлее (*Настройки ➔ Highlights ➔ Выключить*), чтобы они не спорили за события игры.
 
+### Удаление
+1. В разделе **Диагностика** нажмите **Восстановить реестр ↗ UAC**. Это вернёт значения реестра NVIDIA, сохранённые при установке, и удалит `C:\NvidiaShim\MessageBus.dll`, если её создала HuntReplay Studio.
+2. В **Настройках** выключите **Запускать с Windows**.
+3. Закройте приложение через значок в трее и удалите `HuntReplayStudio.exe`.
+4. Удалите папки `%LOCALAPPDATA%\HuntReplayStudio` (настройки, библиотека клипов, распакованные DLL) и `%ProgramData%\HuntReplayStudio` (резервная копия установки, логи).
+5. Клипы остаются в `Видео\HuntHighlights` (или в выбранной вами папке). Удаляйте их, только если они больше не нужны.
+
 ### 🛠 Сборка из исходников
 **Требования:** Windows 10/11 x64, .NET 8 SDK, CMake 3.25+, Visual Studio 2022 (компоненты C++).
 
@@ -75,6 +89,20 @@ The output portable executable will be placed in `artifacts\publish\HuntReplaySt
 powershell -ExecutionPolicy Bypass -File .\tools\Build.ps1
 ```
 Готовый исполняемый файл появится в `artifacts\publish\HuntReplayStudio.exe`.
+
+---
+
+<a name="code-signing-policy"></a>
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/) (application pending; until it is approved, releases are unsigned).
+
+Only `HuntReplayStudio.exe` and `HuntReplay.Media.dll`, built by GitHub Actions from this repository, are signed. Third-party components (FFmpeg, NVIDIA's MessageBus.dll) are not signed by this project.
+
+- Committers and reviewers: [Mlovo](https://github.com/Mlovo)
+- Approvers: [Mlovo](https://github.com/Mlovo)
+
+**Privacy policy:** this program does not send any information to other networked systems, except checking and downloading updates from this repository's GitHub releases, and links you open yourself. Clips stay on your PC.
 
 ---
 

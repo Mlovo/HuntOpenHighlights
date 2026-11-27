@@ -56,7 +56,14 @@ internal static class RuntimeAssets
                 finally { if (File.Exists(temp)) File.Delete(temp); }
             }
             nativeLibrary = LoadLibraryEx(Path.Combine(root, "HuntReplay.Media.dll"), IntPtr.Zero, 0x100 | 0x1000);
-            if (nativeLibrary == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error(), Text.Get("Runtime.LoadFailed"));
+            if (nativeLibrary == IntPtr.Zero)
+            {
+                var error = Marshal.GetLastWin32Error();
+                var reason = $"{Text.Get("Runtime.LoadFailed")} {new Win32Exception(error).Message} (Win32 {error})";
+                // 4551 = ERROR_SYSTEM_INTEGRITY_POLICY_VIOLATION: Smart App Control / App Control blocked an unsigned DLL.
+                if (error == 4551) reason += " " + Text.Get("Runtime.BlockedByAppControl");
+                throw new Win32Exception(error, reason);
+            }
             NativeLibrary.SetDllImportResolver(assembly, (name, _, _) => name == "HuntReplay.Media.dll" ? nativeLibrary : IntPtr.Zero);
             if (NativeMethods.hr_abi_version() != 1) throw new InvalidOperationException(Text.Get("Runtime.AbiMismatch"));
             loaded = true;

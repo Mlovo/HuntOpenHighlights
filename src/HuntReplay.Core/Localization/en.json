@@ -348,6 +348,7 @@
   "Runtime.ChecksumMismatch": "DLL checksum mismatch: {0}",
   "Runtime.LoadFailed": "Could not load HuntReplay.Media / FFmpeg.",
   "Runtime.AbiMismatch": "Incompatible native API version.",
+  "Runtime.BlockedByAppControl": "Windows Smart App Control or an App Control (WDAC) policy blocked the unsigned FFmpeg libraries. Check Windows Security > App & browser control > Smart App Control.",
   "Wizard.ConflictFound": "Existing NVIDIA registration found. Replacing it may disable Highlights in NVIDIA App. Do not run both servers concurrently.",
   "Wizard.NvidiaActive": "NVIDIA service (NvContainer) detected. HuntReplay will pause it while running and restore it upon exit.",
   "Wizard.AllSet": "All set · continue",

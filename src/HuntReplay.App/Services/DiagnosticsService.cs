@@ -61,7 +61,8 @@ internal static class DiagnosticsService
 
         void Check(string name, Func<string> operation)
         {
-            try { report.AppendLine($"[ OK ] {name}\n       {operation()}"); }
+            // Run the check first: AppendLine($"...") writes the interpolated text piece by piece, so "[ OK ]" landed before a throw.
+            try { var detail = operation(); report.AppendLine($"[ OK ] {name}\n       {detail}"); }
             catch (Exception ex) { report.AppendLine($"[FAIL] {name}\n       {ex.Message}"); }
         }
     }
