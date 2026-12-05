@@ -135,7 +135,7 @@
   "Storage.TemplateHint": "Allowed tags: {event}, {date}, {time}. Example: Hunt_MULTI_KILL_x2_2026-10-08_21-14-08-123.mp4",
   "Storage.AutoCleanup": "Automatically delete old clips when disk limit is reached",
   "Storage.DiskLimit": "Library storage limit",
-  "Storage.CleanupHint": "Cleanup only removes clips created by Studio. Foreign files and active clips are untouched.",
+  "Storage.CleanupHint": "Cleanup only removes clips created by Studio. Favorites, foreign files and active clips are untouched.",
   "System.Title": "Let Studio run quietly in the background",
   "System.Subtitle": "Administrator rights are only needed by MessageBus installer, never for capture or gameplay.",
   "System.HotkeySection": "HOTKEY & NOTIFICATIONS",

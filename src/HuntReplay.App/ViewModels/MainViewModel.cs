@@ -44,6 +44,7 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
     private volatile bool nvidiaActive;
     private int retryCount;
     private long nextRetry;
+    private long runningSince; // TickCount64 when the buffer was first seen running; 0 while stopped.
     private StudioSettings settingsEdit;
     private string page = "Dashboard";
     private string? customMessage, customDiagnostics;
@@ -553,6 +554,7 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
                         if (!running && current.Native.ElapsedUs > 0)
                         {
                             await recorder.StopAsync();
+                            runningSince = 0;
                             if (gameRunning || settings.Video.Source == CaptureSource.Monitor) retryCount++;
                             nextRetry = Environment.TickCount64 + 5000;
                         }
@@ -566,7 +568,7 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
                         if (stopForSource)
                         {
                             await recorder.StopAsync();
-                            running = false;
+                            running = false; runningSince = 0;
                         }
 
                         bool sourceAvailable = settings.Video.Source == CaptureSource.Monitor || window != IntPtr.Zero;
@@ -578,6 +580,10 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
                             catch (Exception ex) { retryCount++; nextRetry = Environment.TickCount64 + retryCount * 15000; Error(ex); }
                             finally { Busy = false; }
                         }
+                        // A buffer that has stayed up for a minute has recovered: isolated failures hours apart must not add up to the retry limit.
+                        if (!running) runningSince = 0;
+                        else if (runningSince == 0) runningSince = Environment.TickCount64;
+                        else if (retryCount > 0 && Environment.TickCount64 - runningSince >= 60_000) retryCount = 0;
                         if (retryCount >= 3 && wanted && !running)
                             Message = Loc["Status.AutoRetryStopped"];
                         RefreshStatus();

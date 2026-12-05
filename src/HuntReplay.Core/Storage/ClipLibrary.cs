@@ -213,7 +213,7 @@ public sealed class ClipLibrary(string directory, string storeRoot)
             foreach (var clip in clips.OrderBy(c => c.Metadata.CreatedAt))
             {
                 if (bytes <= limit) break;
-                if (protectedIds?.Contains(clip.Metadata.Id) == true) continue;
+                if (clip.Metadata.Favorite || protectedIds?.Contains(clip.Metadata.Id) == true) continue;
                 try { DeleteListed(clip); bytes -= clip.Metadata.Bytes; removed++; }
                 catch (IOException) { /* Busy files are not force-deleted. */ }
                 catch (UnauthorizedAccessException) { }
