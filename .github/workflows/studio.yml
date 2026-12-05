@@ -27,10 +27,7 @@ jobs:
     timeout-minutes: 120
     permissions:
       contents: write
-      actions: read # SignPath reads the job details and downloads the unsigned artifacts
     env:
-      # Sign only tagged releases, and only once the SignPath repository variables exist.
-      SIGN: ${{ startsWith(github.ref, 'refs/tags/v') && vars.SIGNPATH_ORGANIZATION_ID != '' }}
       VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/.cache/vcpkg-archives
     steps:
       - uses: actions/checkout@v7
@@ -42,64 +39,11 @@ jobs:
           path: .cache/vcpkg-archives
           key: vcpkg-${{ runner.os }}-${{ hashFiles('native/vcpkg.json') }}
       - name: Build WGC / WASAPI engine and self-contained WPF executable
-        if: env.SIGN != 'true'
         shell: pwsh
         run: ./tools/Build.ps1
-      # Signed release: build the native runtime, sign our own DLL, then embed it and sign the exe.
-      # FFmpeg is linked statically, so this one DLL is the whole native runtime.
-      - name: Build native runtime
-        if: env.SIGN == 'true'
-        shell: pwsh
-        run: ./tools/Build.ps1 -RuntimeOnly
-      - id: unsigned-runtime
-        if: env.SIGN == 'true'
-        uses: actions/upload-artifact@v7
-        with:
-          name: runtime-unsigned
-          path: artifacts/runtime/HuntReplay.Media.dll
-      - name: Sign HuntReplay.Media.dll
-        if: env.SIGN == 'true'
-        uses: signpath/github-action-submit-signing-request@v2
-        with:
-          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
-          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
-          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
-          artifact-configuration-slug: runtime
-          github-artifact-id: ${{ steps.unsigned-runtime.outputs.artifact-id }}
-          output-artifact-directory: artifacts/signed-runtime
-      - name: Build executable with the signed runtime
-        if: env.SIGN == 'true'
-        shell: pwsh
-        run: |
-          Copy-Item artifacts/signed-runtime/HuntReplay.Media.dll artifacts/runtime -Force
-          ./tools/Build.ps1 -UseExistingRuntime
-      - id: unsigned-exe
-        if: env.SIGN == 'true'
-        uses: actions/upload-artifact@v7
-        with:
-          name: exe-unsigned
-          path: artifacts/publish/HuntReplayStudio.exe
-      - name: Sign HuntReplayStudio.exe
-        if: env.SIGN == 'true'
-        uses: signpath/github-action-submit-signing-request@v2
-        with:
-          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
-          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
-          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
-          artifact-configuration-slug: exe
-          github-artifact-id: ${{ steps.unsigned-exe.outputs.artifact-id }}
-          output-artifact-directory: artifacts/signed-exe
-      - name: Replace the exe and its checksum with the signed one
-        if: env.SIGN == 'true'
-        shell: pwsh
-        run: |
-          Copy-Item artifacts/signed-exe/HuntReplayStudio.exe artifacts/publish -Force
-          (Get-FileHash artifacts/publish/HuntReplayStudio.exe -Algorithm SHA256).Hash.ToLowerInvariant() + '  HuntReplayStudio.exe' | Set-Content artifacts/publish/SHA256SUMS.txt -Encoding Ascii
       - uses: actions/upload-artifact@v7
         with:
-          name: HuntReplayStudio-win-x64-${{ env.SIGN == 'true' && 'signed' || 'unsigned-QA' }}
+          name: HuntReplayStudio-win-x64
           path: artifacts/publish/
           retention-days: 7
       - name: Publish to GitHub Releases

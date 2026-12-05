@@ -1,12 +1,12 @@
 cmake_minimum_required(VERSION 3.25)
-# One version for the app and the DLL: read it from the app project. SignPath requires product name and version.
+# One version for the app and the DLL: read it from the app project.
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/../src/HuntReplay.App/HuntReplay.App.csproj" HR_VERSION_LINE REGEX "<Version>")
 string(REGEX MATCH "[0-9]+[.][0-9]+[.][0-9]+" HR_VERSION "${HR_VERSION_LINE}")
 if(NOT HR_VERSION)
   message(FATAL_ERROR "No <Version> found in src/HuntReplay.App/HuntReplay.App.csproj.")
 endif()
 # FFmpeg comes from vcpkg (native/vcpkg.json), built with MSVC and linked statically, so the
-# runtime is this one DLL: SignPath signs only binaries built from this repository.
+# runtime is this one DLL.
 set(VCPKG_TARGET_TRIPLET "x64-windows-static" CACHE STRING "")
 project(HuntReplayMedia VERSION ${HR_VERSION} LANGUAGES CXX RC)
 if(NOT WIN32 OR NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)

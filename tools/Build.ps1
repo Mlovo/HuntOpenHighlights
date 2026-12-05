@@ -4,11 +4,7 @@ param(
     [ValidateSet('Debug','Release')][string]$Configuration = 'Release',
     [switch]$Offline,
     [switch]$SkipTests,
-    [switch]$NoPublish,
-    # Release signing: -RuntimeOnly stops once artifacts/runtime holds the DLLs, so CI can sign them;
-    # -UseExistingRuntime then resumes from those (signed) DLLs instead of rebuilding them.
-    [switch]$RuntimeOnly,
-    [switch]$UseExistingRuntime
+    [switch]$NoPublish
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -38,43 +34,34 @@ if ($Signature.Status -ne 'Valid' -or $Signature.SignerCertificate.Subject -notm
     throw "MessageBus.dll signature check failed: $($Signature.Status). No unsigned replacement will be embedded."
 }
 $Runtime = Join-Path $Root 'artifacts/runtime'
-if ($UseExistingRuntime) {
-    if (!(Test-Path (Join-Path $Runtime 'HuntReplay.Media.dll'))) { throw 'No runtime to reuse. Run Build.ps1 -RuntimeOnly first.' }
-} else {
-    # vcpkg builds FFmpeg from source with MSVC (native/vcpkg.json), pinned to the builtin-baseline commit.
-    # Built packages are cached (VCPKG_DEFAULT_BINARY_CACHE, else %LOCALAPPDATA%/vcpkg/archives); only the first build is slow.
-    $Vcpkg = Join-Path $Root '.cache/vcpkg'
-    if ($env:VCPKG_DEFAULT_BINARY_CACHE) { New-Item $env:VCPKG_DEFAULT_BINARY_CACHE -ItemType Directory -Force | Out-Null }
-    $Baseline = (Get-Content 'native/vcpkg.json' -Raw | ConvertFrom-Json).'builtin-baseline'
-    if (!(Test-Path (Join-Path $Vcpkg '.git'))) {
-        if ($Offline) { throw "Offline: clone https://github.com/microsoft/vcpkg into $Vcpkg first." }
-        Invoke-Checked 'git' @('clone','--quiet','https://github.com/microsoft/vcpkg',$Vcpkg)
-    }
-    # --quiet: no stderr, which Windows PowerShell would turn into a terminating error here.
-    & git -C $Vcpkg rev-parse --quiet --verify "$Baseline^{commit}" | Out-Null
-    if ($LASTEXITCODE -ne 0) {
-        if ($Offline) { throw "Offline: vcpkg commit $Baseline is missing in $Vcpkg." }
-        Invoke-Checked 'git' @('-C',$Vcpkg,'fetch','--quiet','origin')
-    }
-    Invoke-Checked 'git' @('-C',$Vcpkg,'-c','advice.detachedHead=false','checkout','--quiet',$Baseline)
-    if (!(Test-Path (Join-Path $Vcpkg 'vcpkg.exe'))) { Invoke-Checked (Join-Path $Vcpkg 'bootstrap-vcpkg.bat') @('-disableMetrics') }
-    # A build tree configured without the vcpkg toolchain cannot switch to it; start that one over.
-    $Cache = 'artifacts/native/CMakeCache.txt'
-    if ((Test-Path $Cache) -and !(Select-String -LiteralPath $Cache -Pattern 'vcpkg.cmake' -SimpleMatch -Quiet)) {
-        Remove-Item -LiteralPath 'artifacts/native' -Recurse -Force
-    }
-    # Without -G, CMake reuses the generator of an existing build tree or picks the newest Visual Studio installed.
-    Invoke-Checked 'cmake' @('-S','native','-B','artifacts/native','-A','x64',"-DCMAKE_TOOLCHAIN_FILE=$Vcpkg/scripts/buildsystems/vcpkg.cmake")
-    Invoke-Checked 'cmake' @('--build','artifacts/native','--config',$Configuration,'--parallel')
-    if (Test-Path $Runtime) { Remove-Item -LiteralPath $Runtime -Recurse -Force }
-    New-Item $Runtime -ItemType Directory -Force | Out-Null
-    Copy-Item "artifacts/native/$Configuration/HuntReplay.Media.dll" $Runtime
+# vcpkg builds FFmpeg from source with MSVC (native/vcpkg.json), pinned to the builtin-baseline commit.
+# Built packages are cached (VCPKG_DEFAULT_BINARY_CACHE, else %LOCALAPPDATA%/vcpkg/archives); only the first build is slow.
+$Vcpkg = Join-Path $Root '.cache/vcpkg'
+if ($env:VCPKG_DEFAULT_BINARY_CACHE) { New-Item $env:VCPKG_DEFAULT_BINARY_CACHE -ItemType Directory -Force | Out-Null }
+$Baseline = (Get-Content 'native/vcpkg.json' -Raw | ConvertFrom-Json).'builtin-baseline'
+if (!(Test-Path (Join-Path $Vcpkg '.git'))) {
+    if ($Offline) { throw "Offline: clone https://github.com/microsoft/vcpkg into $Vcpkg first." }
+    Invoke-Checked 'git' @('clone','--quiet','https://github.com/microsoft/vcpkg',$Vcpkg)
 }
-if ($RuntimeOnly) {
-    Write-Host "Native runtime ready for signing: $Runtime"
-    exit 0
+# --quiet: no stderr, which Windows PowerShell would turn into a terminating error here.
+& git -C $Vcpkg rev-parse --quiet --verify "$Baseline^{commit}" | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    if ($Offline) { throw "Offline: vcpkg commit $Baseline is missing in $Vcpkg." }
+    Invoke-Checked 'git' @('-C',$Vcpkg,'fetch','--quiet','origin')
 }
-# Hashed after any signing, because a signature changes the file.
+Invoke-Checked 'git' @('-C',$Vcpkg,'-c','advice.detachedHead=false','checkout','--quiet',$Baseline)
+if (!(Test-Path (Join-Path $Vcpkg 'vcpkg.exe'))) { Invoke-Checked (Join-Path $Vcpkg 'bootstrap-vcpkg.bat') @('-disableMetrics') }
+# A build tree configured without the vcpkg toolchain cannot switch to it; start that one over.
+$Cache = 'artifacts/native/CMakeCache.txt'
+if ((Test-Path $Cache) -and !(Select-String -LiteralPath $Cache -Pattern 'vcpkg.cmake' -SimpleMatch -Quiet)) {
+    Remove-Item -LiteralPath 'artifacts/native' -Recurse -Force
+}
+# Without -G, CMake reuses the generator of an existing build tree or picks the newest Visual Studio installed.
+Invoke-Checked 'cmake' @('-S','native','-B','artifacts/native','-A','x64',"-DCMAKE_TOOLCHAIN_FILE=$Vcpkg/scripts/buildsystems/vcpkg.cmake")
+Invoke-Checked 'cmake' @('--build','artifacts/native','--config',$Configuration,'--parallel')
+if (Test-Path $Runtime) { Remove-Item -LiteralPath $Runtime -Recurse -Force }
+New-Item $Runtime -ItemType Directory -Force | Out-Null
+Copy-Item "artifacts/native/$Configuration/HuntReplay.Media.dll" $Runtime
 $Manifest = Get-ChildItem $Runtime -Filter '*.dll' | Sort-Object Name | ForEach-Object {
     "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $_.Name
 }

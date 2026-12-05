@@ -2,7 +2,7 @@
 
 ![HuntReplay Studio Overview](docs/screenshot.png)
 
-[English](#english) | [Русский](#русский) | [Code signing policy](#code-signing-policy)
+[English](#english) | [Русский](#русский)
 
 ---
 
@@ -92,17 +92,9 @@ powershell -ExecutionPolicy Bypass -File .\tools\Build.ps1
 
 ---
 
-<a name="code-signing-policy"></a>
-## Code signing policy
+## Privacy policy
 
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
-
-Only `HuntReplayStudio.exe` and `HuntReplay.Media.dll`, built by GitHub Actions from this repository, are signed. Third-party components (FFmpeg, NVIDIA's MessageBus.dll) are not signed by this project.
-
-- Committers and reviewers: [Mlovo](https://github.com/Mlovo)
-- Approvers: [Mlovo](https://github.com/Mlovo)
-
-**Privacy policy:** this program does not send any information to other networked systems, except checking and downloading updates from this repository's GitHub releases, and links you open yourself. Clips stay on your PC.
+This program does not send any information to other networked systems, except checking and downloading updates from this repository's GitHub releases, and links you open yourself. Clips stay on your PC.
 
 ---
 
