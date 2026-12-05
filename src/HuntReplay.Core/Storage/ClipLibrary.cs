@@ -20,7 +20,13 @@ public sealed record ClipMetadata
     public bool TruncatedEnd { get; init; }
     /// <summary>Starred in the gallery. Lives in the record, so it follows a rename and goes with a delete.</summary>
     public bool Favorite { get; init; }
+    /// <summary>The match the clip came from: "connection:match" for a game event, "manual" for a manual save, empty before 0.2.3.</summary>
+    public string SessionId { get; init; } = "";
+    /// <summary>Where each event happens in the clip, for the player timeline. Empty before 0.2.3 and for manual saves.</summary>
+    public EventMarker[] Markers { get; init; } = [];
 }
+
+public sealed record EventMarker(string Event, double Seconds);
 
 /// <summary>
 /// A managed clip. For a clip stored by this version, <see cref="RecordPath"/> and <see cref="ThumbnailPath"/> point

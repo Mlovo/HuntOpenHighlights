@@ -51,6 +51,10 @@ public partial class GalleryView : UserControl
     private bool userSplit;
     private GridLength playerShare = new(1, GridUnitType.Star), libraryShare = new(LibraryPanelWidth);
     private bool gridView;
+    private EventMarker[] currentMarkers = [];
+    public static readonly DependencyProperty TileColumnsProperty = DependencyProperty.Register(nameof(TileColumns), typeof(int), typeof(GalleryView), new PropertyMetadata(2));
+    /// <summary>Columns of every tile panel in grid view; each match group has its own panel.</summary>
+    public int TileColumns { get => (int)GetValue(TileColumnsProperty); set => SetValue(TileColumnsProperty, value); }
     private bool openedLatest; // The newest clip is put in the player on the first visit only.
     private Window? fullscreen;
     private CancellationTokenSource? exportCts;
@@ -75,6 +79,7 @@ public partial class GalleryView : UserControl
         };
         BodyGrid.SizeChanged += (_, _) => FitPlayerScreen();
         PlayerCard.SizeChanged += (_, _) => FitPlayerScreen();
+        Seek.SizeChanged += (_, _) => DrawMarkers();
         Unloaded += (_, _) => { Close(); fullscreen?.Close(); };
         LocalizationService.Instance.PropertyChanged += (_, _) => UpdateLocalizedLabels();
         UpdateLocalizedLabels();
@@ -137,6 +142,8 @@ public partial class GalleryView : UserControl
         timer.Stop();
         playing = false;
         currentPath = null;
+        currentMarkers = [];
+        MarkerLayer.Children.Clear();
         previewCache.Clear();
 
         preloadCts?.Cancel();
@@ -252,6 +259,7 @@ public partial class GalleryView : UserControl
         Close();
         if (!IsVisible || clip is null) return;
         currentPath = clip.Clip.FullPath;
+        currentMarkers = clip.Clip.Metadata.Markers;
         LoadVideo(currentPath);
     }
 
@@ -294,7 +302,7 @@ public partial class GalleryView : UserControl
         // Plain arrows open the next clip without touching the selection; Shift+arrows still extend it.
         if (Keyboard.Modifiers == ModifierKeys.None && e.Key is Key.Up or Key.Down or Key.Left or Key.Right)
         {
-            var columns = gridView ? Math.Max(1, FindVisualChild<UniformGrid>(ClipList)?.Columns ?? 1) : 1;
+            var columns = gridView ? Math.Max(1, TileColumns) : 1;
             var step = e.Key switch { Key.Up => -columns, Key.Down => columns, Key.Left => gridView ? -1 : 0, _ => gridView ? 1 : 0 };
             var from = (Keyboard.FocusedElement as ListBoxItem)?.DataContext ?? model.PreviewClip;
             var index = from is null ? 0 : ClipList.Items.IndexOf(from) + step;
@@ -359,6 +367,7 @@ public partial class GalleryView : UserControl
             FitPlayerScreen();
             Seek.IsEnabled = naturalDuration > 0;
             if (naturalDuration > 0) Seek.Maximum = naturalDuration;
+            DrawMarkers();
             PositionText.Text = $"00:00 / {TimeSpan.FromSeconds(naturalDuration):mm\\:ss}";
             NativeMethods.hr_player_set_volume(opened, (float)currentVolume);
 
@@ -844,10 +853,24 @@ public partial class GalleryView : UserControl
         const double gap = 8.0;
         int cols = Math.Max(1, (int)Math.Floor((availableWidth + gap) / (MinTileWidth + gap)));
 
-        var uniformGrid = FindVisualChild<UniformGrid>(ClipList);
-        if (uniformGrid is not null && uniformGrid.Columns != cols)
+        if (TileColumns != cols) TileColumns = cols;
+    }
+
+    // Ticks at each event of the clip in the player, over the seek bar. A clip saved before 0.2.3 has none.
+    private void DrawMarkers()
+    {
+        MarkerLayer.Children.Clear();
+        const double inset = 6, height = 12; // Half the 12 px thumb: the slider maps its range onto the width less one thumb.
+        double span = Seek.ActualWidth - 2 * inset;
+        if (naturalDuration <= 0 || span <= 0) return;
+        foreach (var marker in currentMarkers)
         {
-            uniformGrid.Columns = cols;
+            var tick = new System.Windows.Shapes.Rectangle { Width = 3, Height = height, RadiusX = 1.5, RadiusY = 1.5 };
+            tick.SetResourceReference(System.Windows.Shapes.Shape.FillProperty,
+                marker.Event switch { "HUNTER_KILLED" => "EventKill", "PLAYER_DOWNED" => "EventDown", _ => "EventOther" });
+            Canvas.SetLeft(tick, inset + span * Math.Clamp(marker.Seconds / naturalDuration, 0, 1) - tick.Width / 2);
+            Canvas.SetTop(tick, (Seek.ActualHeight - height) / 2);
+            MarkerLayer.Children.Add(tick);
         }
     }
 

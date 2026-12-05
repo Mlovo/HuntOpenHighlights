@@ -181,6 +181,7 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
     // Everything derived from the clip list, raised after it changes.
     private void NotifyLibrary()
     {
+        Regroup();
         foreach (var name in new[] { nameof(RecentClips), nameof(HasClips), nameof(ClipCount), nameof(LibrarySummary), nameof(KillCount), nameof(DownCount), nameof(MultiCount), nameof(FavoriteCount), nameof(ShowFavoritesFilter), nameof(SelectionSummary) })
             OnPropertyChanged(name);
         RefreshFilter();
@@ -402,6 +403,8 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
         FilteredClips.Filter = value => value is ClipViewModel c &&
             (!FavoritesOnly || c.IsFavorite) && (EventFilter == "All" || c.EventKind == EventFilter) &&
             (string.IsNullOrWhiteSpace(Search) || c.FileName.Contains(Search, StringComparison.OrdinalIgnoreCase) || c.EventLabel.Contains(Search, StringComparison.OrdinalIgnoreCase) || c.Meta.Contains(Search, StringComparison.OrdinalIgnoreCase));
+        FilteredClips.GroupDescriptions.Add(new PropertyGroupDescription(nameof(ClipViewModel.SessionGroup)));
+        FilteredClips.GroupDescriptions.Add(new PropertyGroupDescription(nameof(ClipViewModel.MatchGroup)));
         ToggleBufferCommand = Async(ToggleAsync, () => !Busy);
         SaveCommand = Async(recorder.SaveManualAsync, () => IsBufferActive && !Busy);
         ApplySettingsCommand = Async(ApplyAsync, () => !Busy);
@@ -1000,7 +1003,40 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
         customDiagnostics = null;
         // Language affects almost every computed label; an empty name refreshes all bindings on this view model.
         OnPropertyChanged(string.Empty);
+        Regroup();
         FilteredClips.Refresh();
+    }
+
+    /// <summary>
+    /// Puts every clip in its session and match. Times come from the whole library, so a filter does not shrink them;
+    /// the caller refreshes the view.
+    /// </summary>
+    private void Regroup()
+    {
+        var placements = ClipGrouping.Build(Clips.Select(c => c.Clip.Metadata));
+        var headers = new Dictionary<ClipGroup, ClipGroupHeader>();
+        ClipGroupHeader Header(ClipGroup group, Func<string> title) =>
+            headers.TryGetValue(group, out var header) ? header : headers[group] = new(title());
+        foreach (var clip in Clips)
+        {
+            if (!placements.TryGetValue(clip.Clip.Metadata.Id, out var place)) continue;
+            var (session, match) = (place.Session, place.Match);
+            clip.SessionGroup = Header(session, () => session.Matches > 0
+                ? Loc.Format("Gallery.SessionHeader", GroupTimes(session, withDate: true), session.Matches)
+                : Loc.Format("Gallery.SessionHeaderNoMatches", GroupTimes(session, withDate: true)));
+            clip.MatchGroup = Header(match, () => match.Number > 0
+                ? Loc.Format("Gallery.MatchHeader", match.Number, GroupTimes(match, withDate: false))
+                : Loc.Format("Gallery.ManualHeader", GroupTimes(match, withDate: false)));
+        }
+    }
+
+    private static string GroupTimes(ClipGroup group, bool withDate)
+    {
+        var culture = Text.Culture;
+        var (start, end) = (group.Start.ToLocalTime(), group.End.ToLocalTime());
+        if (start.Date != end.Date) return $"{start.ToString("d MMM HH:mm", culture)} – {end.ToString("d MMM HH:mm", culture)}";
+        var time = $"{start.ToString("HH:mm", culture)}–{end.ToString("HH:mm", culture)}";
+        return withDate ? $"{start.ToString("d MMM", culture)}, {time}" : time;
     }
 
     private void ToggleTheme()

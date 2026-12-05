@@ -94,7 +94,8 @@
       </Setter.Value></Setter>
     </Style>
     <ItemsPanelTemplate x:Key="ListPanel"><VirtualizingStackPanel/></ItemsPanelTemplate>
-    <ItemsPanelTemplate x:Key="GridPanel"><UniformGrid Columns="2"/></ItemsPanelTemplate>
+    <!-- Every match group has its own panel; all of them follow the column count the list width allows. -->
+    <ItemsPanelTemplate x:Key="GridPanel"><UniformGrid Columns="{Binding TileColumns, RelativeSource={RelativeSource AncestorType=UserControl}}"/></ItemsPanelTemplate>
 
     <!-- List view: compact horizontal cards. -->
     <DataTemplate x:Key="ListCard">
@@ -255,6 +256,8 @@
                   <Grid Margin="0,0,0,4">
                     <Slider x:Name="Seek" Style="{DynamicResource PlayerSlider}" Minimum="0" Maximum="1" IsMoveToPointEnabled="True" IsSnapToTickEnabled="False" IsEnabled="False" PreviewMouseLeftButtonDown="SeekMouseDown" PreviewMouseMove="SeekMouseMove" PreviewMouseLeftButtonUp="SeekMouseUp" MouseMove="SeekHover" MouseLeave="SeekLeave" ValueChanged="SeekChanged"/>
                     <controls:RangeSlider x:Name="TrimSlider" Visibility="Collapsed" MinRange="0.5" RangeDragStarted="OnTrimDragStarted" LiveSeek="OnTrimSliderLiveSeek" RangeDragCompleted="OnTrimDragCompleted" SelectionStartChanged="OnTrimSelectionStartChanged" SelectionEndChanged="OnTrimSelectionEndChanged" PlayheadChanged="OnTrimPlayheadChanged"/>
+                    <!-- Kill, down and other event ticks drawn over the seek bar (DrawMarkers); clicks pass through to the slider. -->
+                    <Canvas x:Name="MarkerLayer" IsHitTestVisible="False" Visibility="{Binding Visibility, ElementName=Seek}"/>
                   </Grid>
                   <!-- Player Controls -->
                   <Grid>
@@ -517,6 +520,27 @@
                        ItemTemplate="{StaticResource ListCard}" ItemsPanel="{StaticResource ListPanel}" VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.IsVirtualizing="True"
                        Background="Transparent" BorderThickness="0" Padding="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled" Visibility="{Binding HasClips, Converter={StaticResource BoolVisibility}}" HorizontalContentAlignment="Stretch">
                 <!-- Right-click, Shift+F10 or a card's ⋯ open the same menu. On a clip in the selection it acts on the whole selection; on any other clip it acts on that clip alone (Tag). -->
+                <!-- Sessions, then matches inside them, newest first like the clips. Times span the whole match, the count is what the filters show. -->
+                <ListBox.GroupStyle>
+                  <GroupStyle>
+                    <GroupStyle.HeaderTemplate>
+                      <DataTemplate>
+                        <Border BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1" Margin="6,12,6,4" Padding="2,0,2,7">
+                          <TextBlock Text="{Binding Name.Title}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Text}" TextTrimming="CharacterEllipsis"/>
+                        </Border>
+                      </DataTemplate>
+                    </GroupStyle.HeaderTemplate>
+                  </GroupStyle>
+                  <GroupStyle>
+                    <GroupStyle.HeaderTemplate>
+                      <DataTemplate>
+                        <TextBlock Margin="10,6,6,4" FontSize="11" TextTrimming="CharacterEllipsis">
+                          <Run Text="{Binding Name.Title, Mode=OneWay}" Foreground="{DynamicResource Accent}"/><Run Text="   " /><Run Text="{Binding [Gallery.GroupClips], Source={x:Static services:LocalizationService.Instance}, Mode=OneWay}" Foreground="{DynamicResource Muted}"/><Run Text=" "/><Run Text="{Binding ItemCount, Mode=OneWay}" Foreground="{DynamicResource Muted}"/>
+                        </TextBlock>
+                      </DataTemplate>
+                    </GroupStyle.HeaderTemplate>
+                  </GroupStyle>
+                </ListBox.GroupStyle>
                 <ListBox.ContextMenu>
                   <ContextMenu x:Name="ClipMenu">
                     <MenuItem Header="{Binding Loc[Gallery.TrimVideo]}" Command="{Binding TrimCommand}" CommandParameter="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>

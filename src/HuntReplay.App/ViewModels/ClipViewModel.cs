@@ -16,6 +16,9 @@ internal sealed class ClipViewModel : ObservableObject
     // Replaced in place when only the record changes (a star), so the list keeps its selection and scroll position.
     public LibraryClip Clip { get => clip; set { if (SetProperty(ref clip, value)) OnPropertyChanged(nameof(IsFavorite)); } }
     public bool IsFavorite => Clip.Metadata.Favorite;
+    // Gallery group keys, set by MainViewModel.Regroup; compared by reference, so equal captions never merge two groups.
+    public ClipGroupHeader? SessionGroup { get; set; }
+    public ClipGroupHeader? MatchGroup { get; set; }
     // Picks the badge colour: kills green, downs red, multi-kills blue, manual saves neutral.
     public string EventKind => Clip.Metadata.EventTag switch
     {
@@ -75,4 +78,10 @@ internal sealed class ClipViewModel : ObservableObject
         }
         catch (Exception ex) when (ex is IOException or NotSupportedException or System.Runtime.InteropServices.COMException) { }
     }
+}
+
+/// <summary>Caption of a session or match group in the gallery.</summary>
+internal sealed class ClipGroupHeader(string title)
+{
+    public string Title { get; } = title;
 }

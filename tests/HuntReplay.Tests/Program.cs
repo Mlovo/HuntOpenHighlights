@@ -79,6 +79,21 @@ public static partial class Program
         Test("concurrent capture/snapshots are safe", () => { var r=new PacketRingBuffer(15,100000); Parallel.Invoke(()=>{for(int i=0;i<2000;i++) r.Add(Video(i,i%2==0));},()=>{for(int i=0;i<1000;i++){var s=r.Status;_ = r.Snapshot(0,s.LatestUs);}}); True(r.Status.Bytes<=100000); });
 
         Test("post-roll and coalesce horizon are separate", () => { var p=new HighlightPlanner(new()); var plan=p.Register(Event("one",100))!; Equal(107_000_000L,plan.EndUs); Equal(115_000_000L,plan.ReadyAtUs); Equal(0,p.TakeReady(107_000_000).Count); Equal(1,p.TakeReady(115_000_000).Count); });
+        Test("coalesced plan keeps every event time", () => { var p=new HighlightPlanner(new()); p.Register(Event("a",100)); var b=p.Register(Event("b",112))!; Equal(2,b.EventTimesUs.Count); Equal(100_000_000L,b.EventTimesUs[0]); Equal(112_000_000L,b.EventTimesUs[1]); });
+        Test("clips group into sessions and matches", () => {
+            var t0=new DateTimeOffset(2026,12,5,19,0,0,TimeSpan.Zero);
+            ClipMetadata C(string session, int minute, string group="g") => new(){FileName="x.mp4",EventTag="HUNTER_KILLED",SessionId=session,GroupId=group,CreatedAt=t0.AddMinutes(minute),DurationSeconds=30};
+            var a1=C("s1:1",5); var a2=C("s1:1",12); var manual=C("manual",14,"manual"); var b1=C("s1:2",40); var c1=C("s2:1",50);
+            var old1=C("",200,"m"); var old2=C("",210,"m"); var old3=C("",235,"m");
+            var g=ClipGrouping.Build(new[]{c1,b1,manual,a2,a1,old3,old2,old1});
+            True(g[a1.Id].Match==g[a2.Id].Match); True(g[manual.Id].Match==g[a1.Id].Match);
+            False(g[b1.Id].Match==g[a1.Id].Match); True(g[b1.Id].Session==g[a1.Id].Session);
+            Equal(1,g[a1.Id].Match.Number); Equal(2,g[b1.Id].Match.Number); Equal(2,g[a1.Id].Session.Matches);
+            False(g[c1.Id].Session==g[a1.Id].Session);
+            Equal(t0.AddMinutes(5).AddSeconds(-30),g[a1.Id].Match.Start); Equal(t0.AddMinutes(14),g[a1.Id].Match.End); Equal(t0.AddMinutes(40),g[a1.Id].Session.End);
+            False(g[old1.Id].Session==g[c1.Id].Session); True(g[old1.Id].Match==g[old2.Id].Match); False(g[old3.Id].Match==g[old2.Id].Match); True(g[old3.Id].Session==g[old2.Id].Session);
+        });
+        Test("manual saves alone form an unnumbered run", () => { var t0=DateTimeOffset.Now; var m=new ClipMetadata{FileName="m.mp4",EventTag="MANUAL",SessionId="manual",GroupId="manual",CreatedAt=t0,DurationSeconds=60}; var g=ClipGrouping.Build(new[]{m}); Equal(0,g[m.Id].Match.Number); Equal(0,g[m.Id].Session.Matches); });
         Test("kills 12 seconds apart form one clip", () => { var p=new HighlightPlanner(new()); var a=p.Register(Event("a",100))!; var b=p.Register(Event("b",112))!; Equal(a.Id,b.Id); Equal("MULTI_KILL_x2",b.EventTag); Equal(80_000_000L,b.StartUs); Equal(119_000_000L,b.EndUs); Equal(127_000_000L,b.ReadyAtUs); });
         Test("exact 15-second boundary merges", () => { var p=new HighlightPlanner(new()); var a=p.Register(Event("a",100))!; Equal(a.Id,p.Register(Event("b",115))!.Id); });
         Test("outside coalesce gap becomes a new clip", () => { var p=new HighlightPlanner(new()); var a=p.Register(Event("a",100))!; False(a.Id==p.Register(Event("b",116))!.Id); });

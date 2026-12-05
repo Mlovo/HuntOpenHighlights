@@ -17,6 +17,8 @@ public sealed class ClipPlan
     public long EndUs { get; set; }
     public long ReadyAtUs { get; set; }
     public List<string> Events { get; } = [];
+    /// <summary>Capture time of each entry in <see cref="Events"/>, same order.</summary>
+    public List<long> EventTimesUs { get; } = [];
     public int KillCount => Events.Count(e => e == "HUNTER_KILLED");
     public string EventTag
     {
@@ -83,6 +85,7 @@ public sealed class HighlightPlanner(ReplaySettings settings)
         plan.EndUs = Math.Max(plan.EndUs, end);
         plan.ReadyAtUs = Math.Max(plan.EndUs, evt.AtUs + (settings.Coalesce ? gapUs : 0));
         plan.Events.Add(evt.HighlightId);
+        plan.EventTimesUs.Add(evt.AtUs);
         return plan;
     }
 
