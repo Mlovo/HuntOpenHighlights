@@ -2,6 +2,26 @@
 
 All notable changes to **HuntReplay Studio** are documented in this file.
 
+## [0.2.3] - 2026-12-05
+
+### Added
+- **Event markers**: the player's seek bar shows a tick at each kill, down and other event of the clip.
+- **Sessions and matches**: the gallery groups clips by game session and match, with the time each began and ended. A session starts when the game connects and a match when it opens, not at the first clip.
+
+### Changed
+- The header shows one status chip: recording, paused, waiting for the game or a problem, with details on hover.
+- Smaller dashboard banner; the support block in the sidebar can be collapsed.
+- FFmpeg is linked into HuntReplay.Media.dll, and Diagnostics explains when Windows App Control blocks a DLL.
+
+### Fixed
+- Auto-cleanup no longer deletes favorite clips.
+- The recording buffer gets its full retry count back after it has run steadily for a minute.
+- Recording no longer starts on a minimized game window, which failed with an encoder error.
+- AV1 clips play on the GPU again and get thumbnails; MP4 container cropping is applied.
+- The clip list scrolls again when one session is taller than the list.
+
+---
+
 ## [0.2.2] - 2026-10-29
 
 ### Added

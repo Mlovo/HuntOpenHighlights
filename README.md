@@ -95,7 +95,7 @@ powershell -ExecutionPolicy Bypass -File .\tools\Build.ps1
 <a name="code-signing-policy"></a>
 ## Code signing policy
 
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/) (application pending; until it is approved, releases are unsigned).
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
 
 Only `HuntReplayStudio.exe` and `HuntReplay.Media.dll`, built by GitHub Actions from this repository, are signed. Third-party components (FFmpeg, NVIDIA's MessageBus.dll) are not signed by this project.
 
