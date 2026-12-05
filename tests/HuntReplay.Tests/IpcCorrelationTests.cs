@@ -46,6 +46,16 @@ public static partial class Program
             var leading = "\u0001" + SyntheticToken;
             Equal(leading, s.Process(Request(leading, new() { IsClientAliveRequest = new() }))[0].ReferenceUniqueid);
         });
+        Test("highlight carries when the session and match began", () =>
+        {
+            var before = DateTimeOffset.Now;
+            var events = new List<HighlightEvent>();
+            var s = Armed(events, out var group);
+            s.Process(Request("kill-time", new() { SetVideoHighlightRequest = new() { GroupId = group, HighlightId = "HUNTER_KILLED" } }));
+            Equal(1, events.Count);
+            True(events[0].SessionStartedAt is { } session && session >= before && session <= DateTimeOffset.Now);
+            True(events[0].MatchStartedAt is { } match && match >= events[0].SessionStartedAt!.Value);
+        });
         Test("retransmitted control-character request reports one highlight", () =>
         {
             var events = new List<HighlightEvent>();

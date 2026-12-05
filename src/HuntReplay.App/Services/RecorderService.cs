@@ -275,6 +275,7 @@ internal sealed class RecorderService : IAsyncDisposable
                     GroupId = job.Plan.GroupId, CreatedAt = now, DurationSeconds = job.Snapshot.DurationSeconds,
                     Encoder = job.Engine.Description, TruncatedStart = job.Snapshot.TruncatedStart,
                     TruncatedEnd = job.Snapshot.TruncatedEnd, SessionId = job.Plan.SessionId,
+                    SessionStartedAt = job.Plan.SessionStartedAt, MatchStartedAt = job.Plan.MatchStartedAt,
                     // The MP4 starts at the snapshot's keyframe, so marker times are offsets from it.
                     Markers = job.Plan.Events.Zip(job.Plan.EventTimesUs, (e, at) => new EventMarker(e,
                         Math.Clamp((at - job.Snapshot.StartUs) / 1_000_000d, 0, job.Snapshot.DurationSeconds))).ToArray()

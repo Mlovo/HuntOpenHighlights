@@ -15,7 +15,9 @@ public sealed record ClipPlacement(ClipGroup Session, ClipGroup Match);
 
 /// <summary>
 /// Groups clips into sessions and matches from their records alone. A clip spans CreatedAt - Duration to CreatedAt.
-/// Clips from 0.2.3 on carry the match key the protocol gave them; older clips fall back to the SDK group id and time gaps.
+/// Clips from 0.2.3 on carry the match key the protocol gave them and when the session and match began, so a group starts
+/// there rather than at its first clip; older clips fall back to the SDK group id, time gaps and the first clip.
+/// A group ends with its last clip: Studio learns that a match closed only after its clips are saved.
 /// Manual saves join whatever session and match they were made in.
 /// </summary>
 public static class ClipGrouping
@@ -35,8 +37,10 @@ public static class ClipGrouping
             var start = StartOf(clip);
             var end = clip.CreatedAt;
             var (clipSession, clipMatch, legacy) = Keys(clip);
-            if (session is null || start - lastEnd > SessionGap ||
-                clipSession is not null && sessionKey is not null && clipSession != sessionKey)
+            // Known keys decide alone: a quiet match can leave far more than SessionGap between two clips of one session.
+            if (session is null || (clipSession is not null && sessionKey is not null
+                    ? clipSession != sessionKey
+                    : start - lastEnd > SessionGap))
             {
                 session = new ClipGroup { Number = ++sessions, Start = start, End = end };
                 match = null; sessionKey = null; matchKey = null;
@@ -55,6 +59,9 @@ public static class ClipGrouping
                 match.Number = ++session.Matches;
             }
             if (start < match.Start) match.Start = start;
+            if (clip.MatchStartedAt is { } matchStart && matchStart < match.Start) match.Start = matchStart;
+            if (clip.SessionStartedAt is { } sessionStart && sessionStart < session.Start) session.Start = sessionStart;
+            if (match.Start < session.Start) session.Start = match.Start;
             if (end > match.End) match.End = end;
             if (end > session.End) session.End = end;
             if (end > lastEnd) lastEnd = end;

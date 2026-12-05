@@ -93,6 +93,15 @@ public static partial class Program
             Equal(t0.AddMinutes(5).AddSeconds(-30),g[a1.Id].Match.Start); Equal(t0.AddMinutes(14),g[a1.Id].Match.End); Equal(t0.AddMinutes(40),g[a1.Id].Session.End);
             False(g[old1.Id].Session==g[c1.Id].Session); True(g[old1.Id].Match==g[old2.Id].Match); False(g[old3.Id].Match==g[old2.Id].Match); True(g[old3.Id].Session==g[old2.Id].Session);
         });
+        Test("groups start when the session and match began, not at the first clip", () => {
+            var t0=new DateTimeOffset(2026,12,5,19,0,0,TimeSpan.Zero);
+            var first=new ClipMetadata{FileName="a.mp4",EventTag="HUNTER_KILLED",SessionId="s:1",CreatedAt=t0.AddMinutes(20),DurationSeconds=30,SessionStartedAt=t0,MatchStartedAt=t0.AddMinutes(3)};
+            var late=new ClipMetadata{FileName="b.mp4",EventTag="HUNTER_KILLED",SessionId="s:2",CreatedAt=t0.AddMinutes(130),DurationSeconds=30,SessionStartedAt=t0,MatchStartedAt=t0.AddMinutes(95)};
+            var g=ClipGrouping.Build(new[]{late,first});
+            True(g[first.Id].Session==g[late.Id].Session); // 110 minutes between clips: the known key keeps one session.
+            Equal(t0,g[first.Id].Session.Start); Equal(t0.AddMinutes(3),g[first.Id].Match.Start); Equal(t0.AddMinutes(95),g[late.Id].Match.Start);
+            Equal(t0.AddMinutes(130),g[first.Id].Session.End);
+        });
         Test("manual saves alone form an unnumbered run", () => { var t0=DateTimeOffset.Now; var m=new ClipMetadata{FileName="m.mp4",EventTag="MANUAL",SessionId="manual",GroupId="manual",CreatedAt=t0,DurationSeconds=60}; var g=ClipGrouping.Build(new[]{m}); Equal(0,g[m.Id].Match.Number); Equal(0,g[m.Id].Session.Matches); });
         Test("kills 12 seconds apart form one clip", () => { var p=new HighlightPlanner(new()); var a=p.Register(Event("a",100))!; var b=p.Register(Event("b",112))!; Equal(a.Id,b.Id); Equal("MULTI_KILL_x2",b.EventTag); Equal(80_000_000L,b.StartUs); Equal(119_000_000L,b.EndUs); Equal(127_000_000L,b.ReadyAtUs); });
         Test("exact 15-second boundary merges", () => { var p=new HighlightPlanner(new()); var a=p.Register(Event("a",100))!; Equal(a.Id,p.Register(Event("b",115))!.Id); });

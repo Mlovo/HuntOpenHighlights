@@ -18,6 +18,9 @@ public sealed class HighlightsSession
     private readonly HashSet<string> definitions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> groups = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> groupEpochs = new(StringComparer.Ordinal);
+    // Wall-clock starts for the gallery's session and match times; the capture clock (nowUs) has no date.
+    private readonly Dictionary<string, DateTimeOffset> groupStarts = new(StringComparer.Ordinal);
+    private DateTimeOffset? sessionStartedAt;
     private readonly HashSet<string> closedGroups = new(StringComparer.Ordinal);
     private bool joined;
     private bool authorized;
@@ -154,6 +157,7 @@ public sealed class HighlightsSession
                     instance.ScopePermission.Add(new ScopePermission { Scope = scope, Permission = scope is >= 1 and <= 7 ? 1u : 0u });
                 response.CreateSDKInstanceResponse = instance;
                 authorized = true;
+                sessionStartedAt ??= DateTimeOffset.Now;
                 GameName = Clean(string.IsNullOrWhiteSpace(create.GameName) ? create.ClientProcessName : create.GameName);
                 GameChanged?.Invoke(GameName);
                 log(Text.Format("Ipc.Authorized", GameName));
@@ -176,6 +180,7 @@ public sealed class HighlightsSession
                 {
                     groups[group] = 0;
                     groupEpochs[group] = Guid.NewGuid().ToString("N");
+                    groupStarts[group] = DateTimeOffset.Now;
                 }
                 log(Text.Format("Ipc.MatchStarted", Clean(group)));
                 break;
@@ -188,7 +193,7 @@ public sealed class HighlightsSession
                 closedGroups.Add(close.GroupId);
                 if (close.DestroyHighlights)
                 {
-                    groups.Remove(close.GroupId); groupEpochs.Remove(close.GroupId); closedGroups.Remove(close.GroupId);
+                    groups.Remove(close.GroupId); groupEpochs.Remove(close.GroupId); groupStarts.Remove(close.GroupId); closedGroups.Remove(close.GroupId);
                 }
                 log(Text.Format("Ipc.MatchEnded", Clean(close.GroupId)));
                 break;
@@ -206,7 +211,7 @@ public sealed class HighlightsSession
                 }
                 // baseTimeStamp has an SDK-specific clock domain; never compare it to Unix time/QPC.
                 var evt = new HighlightEvent(SessionId + ":" + groupEpochs[video.GroupId], currentRequestId, video.GroupId, video.HighlightId,
-                    nowUs(), video.StartDelta, video.EndDelta);
+                    nowUs(), video.StartDelta, video.EndDelta, sessionStartedAt, groupStarts.TryGetValue(video.GroupId, out var matchStart) ? matchStart : null);
                 if (!onHighlight(evt)) return Failure("CAPTURE_NOT_READY_OR_QUEUE_FULL");
                 groups[video.GroupId]++;
                 break;
@@ -234,7 +239,7 @@ public sealed class HighlightsSession
                 GameName = null;
                 GameChanged?.Invoke(null);
                 definitions.Clear();
-                groups.Clear(); groupEpochs.Clear(); closedGroups.Clear();
+                groups.Clear(); groupEpochs.Clear(); groupStarts.Clear(); closedGroups.Clear();
                 break;
             case SDKIPCRequest.RequestOneofCase.RequestPermissionRequest:
                 if (request.RequestPermissionRequest.Scopes.Count > 32) return Failure("TOO_MANY_SCOPES");

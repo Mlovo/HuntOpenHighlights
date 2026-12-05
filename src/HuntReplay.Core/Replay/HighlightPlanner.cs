@@ -3,8 +3,10 @@ using HuntReplay.Core.Localization;
 
 namespace HuntReplay.Core.Replay;
 
+/// <param name="SessionStartedAt">When the game connected (SDK authorized); null when unknown.</param>
+/// <param name="MatchStartedAt">When the game opened the match's group; null when unknown.</param>
 public sealed record HighlightEvent(string SessionId, string RequestId, string GroupId, string HighlightId,
-    long AtUs, int StartDeltaMs = 0, int EndDeltaMs = 0);
+    long AtUs, int StartDeltaMs = 0, int EndDeltaMs = 0, DateTimeOffset? SessionStartedAt = null, DateTimeOffset? MatchStartedAt = null);
 
 public sealed class ClipPlan
 {
@@ -12,6 +14,8 @@ public sealed class ClipPlan
     public required string SessionId { get; init; }
     public required string GroupId { get; init; }
     public required long FirstEventUs { get; init; }
+    public DateTimeOffset? SessionStartedAt { get; init; }
+    public DateTimeOffset? MatchStartedAt { get; init; }
     public long LastEventUs { get; set; }
     public long StartUs { get; set; }
     public long EndUs { get; set; }
@@ -72,7 +76,8 @@ public sealed class HighlightPlanner(ReplaySettings settings)
             plan = new ClipPlan
             {
                 SessionId = evt.SessionId, GroupId = evt.GroupId,
-                FirstEventUs = evt.AtUs, StartUs = Math.Max(start, 0)
+                FirstEventUs = evt.AtUs, StartUs = Math.Max(start, 0),
+                SessionStartedAt = evt.SessionStartedAt, MatchStartedAt = evt.MatchStartedAt
             };
             pending.Add(plan);
         }

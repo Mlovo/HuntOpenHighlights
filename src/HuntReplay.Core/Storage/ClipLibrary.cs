@@ -24,6 +24,9 @@ public sealed record ClipMetadata
     public string SessionId { get; init; } = "";
     /// <summary>Where each event happens in the clip, for the player timeline. Empty before 0.2.3 and for manual saves.</summary>
     public EventMarker[] Markers { get; init; } = [];
+    /// <summary>When the game connected and when it opened this match; null for manual saves and before 0.2.3.</summary>
+    public DateTimeOffset? SessionStartedAt { get; init; }
+    public DateTimeOffset? MatchStartedAt { get; init; }
 }
 
 public sealed record EventMarker(string Event, double Seconds);
