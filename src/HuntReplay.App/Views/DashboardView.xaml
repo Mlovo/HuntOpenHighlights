@@ -2,7 +2,7 @@
   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel Margin="0,0,6,0">
       <Border CornerRadius="10" BorderBrush="{DynamicResource HeroBorder}" BorderThickness="1" ClipToBounds="True" Background="{DynamicResource HeroBackground}">
-        <Grid MinHeight="225">
+        <Grid MinHeight="160">
           <!-- Original artwork, not taken from the game: a bayou at night with dead cypresses, moss, a stilt shack and fog.
                It fades out towards the left so the text stays readable. -->
           <Viewbox Stretch="UniformToFill" VerticalAlignment="Bottom" IsHitTestVisible="False">
@@ -50,9 +50,9 @@
               <Ellipse Width="2.5" Height="2.5" Canvas.Left="662" Canvas.Top="150" Fill="{DynamicResource HeroLantern}" Opacity="0.7"/>
             </Canvas>
           </Viewbox>
-          <StackPanel Margin="28,25" MaxWidth="580" HorizontalAlignment="Left">
+          <StackPanel Margin="26,20" MaxWidth="580" HorizontalAlignment="Left">
             <StackPanel Orientation="Horizontal"><Ellipse Width="6" Height="6" Fill="{Binding IsGameConnected, Converter={StaticResource StatusBrush}}" Margin="0,0,9,0"/><TextBlock Text="{Binding GameStatus}" FontSize="11" Foreground="{DynamicResource Accent}"/></StackPanel>
-            <TextBlock Text="{Binding Loc[Dash.HeroTitle]}" FontSize="27" FontWeight="SemiBold" LineHeight="35" Margin="0,16,0,11"/>
+            <TextBlock Text="{Binding Loc[Dash.HeroTitle]}" FontSize="23" FontWeight="SemiBold" LineHeight="30" Margin="0,12,0,8"/>
             <TextBlock Text="{Binding Loc[Dash.HeroDesc]}" Foreground="{DynamicResource Muted}" FontSize="12"/>
           </StackPanel>
         </Grid>

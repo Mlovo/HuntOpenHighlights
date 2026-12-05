@@ -250,6 +250,15 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
     public string HotkeyLabel => "F" + (recorder.Settings.System.HotkeyVirtualKey - 0x6F);
     public string SetupLabel => setupReady ? Loc["Header.SetupReady"] : Loc["Header.SetupNeeded"];
     public string PipeLabel => pipe.IsListening ? "IPC • ONLINE" : nvidiaActive ? Loc["Header.PipeNvidiaActive"] : "IPC • OFFLINE";
+    // One header chip: anything that stops highlights from arriving wins, then whether the buffer records. Details sit in the tooltip.
+    public string HeaderStatusKind => !setupReady || !pipe.IsListening ? "Problem" : status.Running ? "Recording" : "Idle";
+    public string HeaderStatus => HeaderStatusKind switch
+    {
+        "Problem" => !setupReady ? SetupLabel : PipeLabel,
+        "Recording" => Loc["Header.StatusRecording"],
+        _ => IsGameConnected ? Loc["Header.StatusPaused"] : Loc["Header.StatusWaiting"]
+    };
+    public string HeaderStatusDetail => string.Join("\n", PipeLabel, SetupLabel, BufferStatus);
     public string LibrarySummary => string.Format(Loc["Gallery.Summary"], Clips.Count, Clips.Sum(c => c.Clip.Metadata.Bytes) / 1_000_000_000d);
     public bool CloseToTray => recorder.Settings.System.CloseToTray;
     public bool HasUpdate => hasUpdate;
@@ -762,7 +771,7 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
             var status = await Task.Run(SelfInstaller.Check);
             var wizard = new SetupWizard(status) { Owner = Application.Current.MainWindow };
             wizard.ShowDialog();
-            setupReady = (await Task.Run(SelfInstaller.Check)).Ready; OnPropertyChanged(nameof(SetupLabel));
+            setupReady = (await Task.Run(SelfInstaller.Check)).Ready; RefreshStatus();
         }
         finally { Busy = false; operation.Release(); }
     }
@@ -776,7 +785,7 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
                 Loc["Dialog.RestoreNvidiaTitle"], MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
             var code = await SelfInstaller.RunElevatedAsync(uninstall: true);
             if (code != 0) throw new IOException(Loc["Error.RestoreFailed"]);
-            setupReady = false; OnPropertyChanged(nameof(SetupLabel));
+            setupReady = false; RefreshStatus();
         }
         finally { Busy = false; operation.Release(); }
     }
@@ -805,7 +814,8 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
     [
         nameof(IsBufferActive), nameof(IsGameConnected), nameof(GameStatus), nameof(BufferStatus), nameof(BufferTime),
         nameof(BufferTarget), nameof(BufferFill), nameof(MemoryText), nameof(GpuStatus), nameof(VideoStatus), nameof(EncodingModeLabel), nameof(CaptureDetail), nameof(PendingText),
-        nameof(ToggleLabel), nameof(ManualLabel), nameof(HotkeyLabel), nameof(SetupLabel), nameof(PipeLabel)
+        nameof(ToggleLabel), nameof(ManualLabel), nameof(HotkeyLabel), nameof(SetupLabel), nameof(PipeLabel),
+        nameof(HeaderStatusKind), nameof(HeaderStatus), nameof(HeaderStatusDetail)
     ];
     private void RefreshStatus()
     {
