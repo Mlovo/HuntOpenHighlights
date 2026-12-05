@@ -41,6 +41,12 @@ internal static partial class GameWindow
 
     public static IntPtr Find(int additionalPid = 0) => Find(ProcessSnapshot.Take(), additionalPid);
 
+    /// <summary>
+    /// Find still returns a minimized game window, so the game counts as running. Capturing it is wrong:
+    /// WGC sizes a minimized window at 160x28, which hardware encoders reject (AMF error 5, out of range).
+    /// </summary>
+    public static bool IsMinimized(IntPtr window) => window != IntPtr.Zero && IsIconic(window);
+
     public static IntPtr Find(ProcessSnapshot processes, int additionalPid = 0)
     {
         var candidatePids = PrimaryGameProcessNames.SelectMany(processes.Ids).ToHashSet();

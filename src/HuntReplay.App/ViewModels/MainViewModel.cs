@@ -529,6 +529,8 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
     {
         var pid = pipe.Games.FirstOrDefault().Pid;
         var window = GameWindow.Find((int)pid);
+        if (recorder.Settings.Video.Source == CaptureSource.HuntWindow && GameWindow.IsMinimized(window))
+            throw new InvalidOperationException(Loc["Recorder.GameWindowMinimized"]);
         var devices = await Task.Run(NativeCaptureEngine.EnumerateDevices);
         await recorder.StartAsync(window, devices);
     }
@@ -583,7 +585,7 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
                             running = false; runningSince = 0;
                         }
 
-                        bool sourceAvailable = settings.Video.Source == CaptureSource.Monitor || window != IntPtr.Zero;
+                        bool sourceAvailable = settings.Video.Source == CaptureSource.Monitor || window != IntPtr.Zero && !GameWindow.IsMinimized(window);
                         bool wanted = manuallyStarted || (settings.System.AutoBufferWithGame && gameRunning);
                         if (wanted && sourceAvailable && !userPaused && !running && retryCount < 3 && Environment.TickCount64 >= nextRetry)
                         {

@@ -391,6 +391,7 @@
   "Recorder.EncoderNotRunning": "Аппаратный энкодер не запущен",
   "Recorder.StopFirst": "Сначала остановите текущую сессию захвата.",
   "Recorder.GameWindowMissing": "Окно игры не найдено. Запустите Hunt или явно выберите захват монитора.",
+  "Recorder.GameWindowMinimized": "Окно игры свёрнуто. Буфер запустится, когда вы развернёте Hunt.",
   "Recorder.StartFirst": "Сначала запустите буфер.",
   "Recorder.NothingToSave": "Буфер ещё пуст или очередь сохранений заполнена.",
   "Log.BufferStarted": "RAM-буфер запущен · {0} с · лимит с учётом серий {1} МиБ",

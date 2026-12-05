@@ -391,6 +391,7 @@
   "Recorder.EncoderNotRunning": "Hardware encoder is not running",
   "Recorder.StopFirst": "Stop the current capture session first.",
   "Recorder.GameWindowMissing": "Game window not found. Start Hunt or select monitor capture explicitly.",
+  "Recorder.GameWindowMinimized": "The game window is minimized. The buffer starts when Hunt is restored.",
   "Recorder.StartFirst": "Start the buffer first.",
   "Recorder.NothingToSave": "The buffer is still empty or the save queue is full.",
   "Log.BufferStarted": "RAM buffer started · {0} s · limit including sequences {1} MiB",
