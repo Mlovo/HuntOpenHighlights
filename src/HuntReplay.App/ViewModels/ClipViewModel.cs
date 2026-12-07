@@ -80,8 +80,10 @@ internal sealed class ClipViewModel : ObservableObject
     }
 }
 
-/// <summary>Caption of a session or match group in the gallery.</summary>
-internal sealed class ClipGroupHeader(string title)
+/// <summary>Caption of a session or match group in the gallery; sessions can be folded away.</summary>
+internal sealed class ClipGroupHeader(string title, bool expanded = true, Action<bool>? expandedChanged = null) : ObservableObject
 {
+    private bool isExpanded = expanded;
     public string Title { get; } = title;
+    public bool IsExpanded { get => isExpanded; set { if (SetProperty(ref isExpanded, value)) expandedChanged?.Invoke(value); } }
 }

@@ -1013,17 +1013,27 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
     /// Puts every clip in its session and match. Times come from the whole library, so a filter does not shrink them;
     /// the caller refreshes the view.
     /// </summary>
+    // Keyed by when the session began, which later clips do not move.
+    private readonly Dictionary<DateTimeOffset, bool> sessionExpanded = [];
     private void Regroup()
     {
         var placements = ClipGrouping.Build(Clips.Select(c => c.Clip.Metadata));
         var headers = new Dictionary<ClipGroup, ClipGroupHeader>();
         ClipGroupHeader Header(ClipGroup group, Func<string> title) =>
             headers.TryGetValue(group, out var header) ? header : headers[group] = new(title());
+        // Only the newest session starts open; a session the user opened or closed stays so across refreshes.
+        var newest = placements.Values.Select(p => p.Session).MaxBy(s => s.End);
+        ClipGroupHeader SessionHeader(ClipGroup session, string title)
+        {
+            if (headers.TryGetValue(session, out var header)) return header;
+            bool open = sessionExpanded.TryGetValue(session.Start, out var saved) ? saved : session == newest;
+            return headers[session] = new(title, open, value => sessionExpanded[session.Start] = value);
+        }
         foreach (var clip in Clips)
         {
             if (!placements.TryGetValue(clip.Clip.Metadata.Id, out var place)) continue;
             var (session, match) = (place.Session, place.Match);
-            clip.SessionGroup = Header(session, () => session.Matches > 0
+            clip.SessionGroup = SessionHeader(session, session.Matches > 0
                 ? Loc.Format("Gallery.SessionHeader", GroupTimes(session, withDate: true), session.Matches)
                 : Loc.Format("Gallery.SessionHeaderNoMatches", GroupTimes(session, withDate: true)));
             clip.MatchGroup = Header(match, () => match.Number > 0

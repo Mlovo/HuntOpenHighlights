@@ -115,9 +115,8 @@
           </Grid>
         </Grid>
         <StackPanel Grid.Column="2" Margin="14,0,8,0" VerticalAlignment="Center">
-          <StackPanel Orientation="Horizontal">
-            <Border Style="{StaticResource EventBadge}"><TextBlock Style="{StaticResource EventBadgeText}"/></Border>
-          </StackPanel>
+          <!-- No horizontal StackPanel around it: that gave the badge unlimited width, so a long label was cut off instead of ending in an ellipsis. -->
+          <Border Style="{StaticResource EventBadge}" ToolTip="{Binding EventLabel}"><TextBlock Style="{StaticResource EventBadgeText}"/></Border>
           <TextBlock Text="{Binding CustomName}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,5,0,0" ToolTip="{Binding FileName}">
             <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding CustomName}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
           </TextBlock>
@@ -523,14 +522,36 @@
                 <!-- Sessions, then matches inside them, newest first like the clips. Times span the whole match, the count is what the filters show. -->
                 <!-- The group panels must be virtualizing: the default StackPanel scrolls a whole session per step, so one session taller than the list did not scroll at all. The clips themselves sit in ItemsPanel (list or grid). -->
                 <ListBox.GroupStyle>
+                  <!-- A session folds away behind its header (Name.IsExpanded); only the newest one starts open. -->
                   <GroupStyle Panel="{StaticResource ListPanel}">
-                    <GroupStyle.HeaderTemplate>
-                      <DataTemplate>
-                        <Border BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1" Margin="6,12,6,4" Padding="2,0,2,7">
-                          <TextBlock Text="{Binding Name.Title}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Text}" TextTrimming="CharacterEllipsis"/>
-                        </Border>
-                      </DataTemplate>
-                    </GroupStyle.HeaderTemplate>
+                    <GroupStyle.ContainerStyle>
+                      <Style TargetType="GroupItem">
+                        <Setter Property="Template"><Setter.Value>
+                          <ControlTemplate TargetType="GroupItem">
+                            <DockPanel>
+                              <ToggleButton x:Name="PART_Header" DockPanel.Dock="Top" IsChecked="{Binding Name.IsExpanded, Mode=TwoWay}" Focusable="False" Cursor="Hand" Margin="0,6,0,2"
+                                            AutomationProperties.Name="{Binding Name.Title}">
+                                <ToggleButton.Template>
+                                  <ControlTemplate TargetType="ToggleButton">
+                                    <Border x:Name="Chrome" Background="Transparent" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1" CornerRadius="4,4,0,0" Padding="6,7,6,7">
+                                      <DockPanel>
+                                        <TextBlock x:Name="Chevron" DockPanel.Dock="Left" Text="&#xE76C;" FontFamily="Segoe MDL2 Assets" FontSize="10" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                        <TextBlock Text="{Binding Name.Title}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Text}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                      </DockPanel>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                      <Trigger Property="IsChecked" Value="True"><Setter TargetName="Chevron" Property="Text" Value="&#xE70D;"/></Trigger>
+                                      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SurfaceRaised}"/></Trigger>
+                                    </ControlTemplate.Triggers>
+                                  </ControlTemplate>
+                                </ToggleButton.Template>
+                              </ToggleButton>
+                              <ItemsPresenter Visibility="{Binding Name.IsExpanded, Converter={StaticResource BoolVisibility}}"/>
+                            </DockPanel>
+                          </ControlTemplate>
+                        </Setter.Value></Setter>
+                      </Style>
+                    </GroupStyle.ContainerStyle>
                   </GroupStyle>
                   <GroupStyle Panel="{StaticResource ListPanel}">
                     <GroupStyle.HeaderTemplate>
