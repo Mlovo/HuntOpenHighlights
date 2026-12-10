@@ -10,7 +10,9 @@ internal sealed record GpuInfo(string? Driver, long? MemoryBytes)
     private const string DisplayClass = @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
     private static readonly ConcurrentDictionary<string, GpuInfo> Cache = new(StringComparer.OrdinalIgnoreCase);
 
-    public static GpuInfo For(string adapterName) => Cache.GetOrAdd(adapterName, Read);
+    // The native layer labels adapters that share a description "Name · #2"; the registry knows only the description.
+    public static GpuInfo For(string adapterName) =>
+        Cache.GetOrAdd(adapterName.LastIndexOf(" · #", StringComparison.Ordinal) is > 0 and var i ? adapterName[..i] : adapterName, Read);
 
     private static GpuInfo Read(string adapterName)
     {
