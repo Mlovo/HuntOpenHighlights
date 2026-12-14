@@ -26,7 +26,7 @@
             <Button Grid.Column="2" Content="{Binding LanguageButtonLabel}" Command="{Binding ToggleLanguageCommand}" Background="{DynamicResource SurfaceRaised}" BorderBrush="{DynamicResource Border}" Foreground="{DynamicResource Text}" MinHeight="34" Padding="8,5" ToolTip="Переключить язык / Toggle language" Cursor="Hand"/>
           </Grid>
           <Border Height="1" Background="{DynamicResource Border}" Margin="12,16"/>
-          <TextBlock Margin="12,0" Text="{Binding AppVersion, StringFormat='STUDIO  /  {0}'}" FontSize="9" Foreground="{DynamicResource Muted}"/>
+          <TextBlock Margin="12,0" Text="{Binding AppVersion, StringFormat='STUDIO  /  {0}'}" FontSize="10" Foreground="{DynamicResource Muted}"/>
         </StackPanel>
         <!-- Fills the space between the menu and the footer block. When it runs short the tagline card gives way first, then this scrolls. -->
         <ScrollViewer x:Name="SidebarScroll" Margin="0,20,0,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
@@ -44,7 +44,7 @@
                 <ToggleButton.Template>
                   <ControlTemplate TargetType="ToggleButton">
                     <Grid Background="Transparent">
-                      <TextBlock Text="{Binding Loc[Support.Title]}" FontSize="9" Foreground="{DynamicResource Accent}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                      <TextBlock Text="{Binding Loc[Support.Title]}" FontSize="10" Foreground="{DynamicResource Accent}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                       <TextBlock x:Name="Chevron" Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="9" Foreground="{DynamicResource Muted}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                     </Grid>
                     <ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="Chevron" Property="Text" Value="&#xE70E;"/></Trigger></ControlTemplate.Triggers>
@@ -93,7 +93,7 @@
     <Grid Grid.Column="1">
       <Grid.RowDefinitions><RowDefinition Height="78"/><RowDefinition Height="*"/><RowDefinition Height="42"/></Grid.RowDefinitions>
       <Border BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1" Padding="30,0">
-        <Grid><StackPanel VerticalAlignment="Center"><TextBlock Text="FIELD RECORDER  /  HUNT: SHOWDOWN 1896" Style="{DynamicResource Eyebrow}" FontSize="9"/><TextBlock Text="{Binding PageTitle}" FontSize="19" FontWeight="SemiBold" Margin="0,5,0,0"/></StackPanel>
+        <Grid><StackPanel VerticalAlignment="Center"><TextBlock Text="{Binding Loc[Header.Breadcrumb]}" Style="{DynamicResource Eyebrow}"/><TextBlock Text="{Binding PageTitle}" FontSize="19" FontWeight="SemiBold" Margin="0,5,0,0"/></StackPanel>
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
             <Button Content="{Binding UpdateButtonLabel}" Command="{Binding InstallUpdateCommand}" Visibility="{Binding HasUpdate, Converter={StaticResource BoolVisibility}}" Background="{DynamicResource AccentDark}" BorderBrush="{DynamicResource Accent}" Foreground="{DynamicResource Accent}" MinHeight="28" Padding="12,5" Margin="0,0,10,0" ToolTip="{Binding UpdateButtonTooltip}" Cursor="Hand"/>
             <!-- One chip that tells the truth: green only while the buffer records, amber when highlights cannot arrive. -->
@@ -107,7 +107,7 @@
                   </Style.Triggers>
                 </Style>
               </Border.Style>
-              <StackPanel Orientation="Horizontal"><Ellipse Width="6" Height="6" Fill="{Binding (TextElement.Foreground), RelativeSource={RelativeSource Self}}" VerticalAlignment="Center" Margin="0,0,7,0"/><TextBlock Text="{Binding HeaderStatus}" FontSize="9"/></StackPanel>
+              <StackPanel Orientation="Horizontal"><Ellipse Width="6" Height="6" Fill="{Binding (TextElement.Foreground), RelativeSource={RelativeSource Self}}" VerticalAlignment="Center" Margin="0,0,7,0"/><TextBlock Text="{Binding HeaderStatus}" FontSize="10"/></StackPanel>
             </Border>
           </StackPanel>
         </Grid>
@@ -118,7 +118,7 @@
         <views:SettingsView Visibility="{Binding Page, Converter={StaticResource PageVisibility}, ConverterParameter=Settings}"/>
         <views:DiagnosticsView Visibility="{Binding Page, Converter={StaticResource PageVisibility}, ConverterParameter=Diagnostics}"/>
       </Grid>
-      <Border Grid.Row="2" BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0" Padding="30,0"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="{Binding Message}" TextTrimming="CharacterEllipsis" FontSize="11" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" ToolTip="{Binding Message}"/><TextBlock Grid.Column="1" Text="WGC  /  WASAPI  /  DIRECT3D 11" Margin="20,0,0,0" FontSize="9" Foreground="{DynamicResource FooterText}" VerticalAlignment="Center"/></Grid></Border>
+      <Border Grid.Row="2" BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0" Padding="30,0"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="{Binding Message}" TextTrimming="CharacterEllipsis" FontSize="11" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" ToolTip="{Binding Message}"/><TextBlock Grid.Column="1" Text="WGC  /  WASAPI  /  DIRECT3D 11" Margin="20,0,0,0" FontSize="10" Foreground="{DynamicResource FooterText}" VerticalAlignment="Center"/></Grid></Border>
     </Grid>
   </Grid>
 </Window>

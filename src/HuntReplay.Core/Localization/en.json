@@ -225,6 +225,7 @@
   "Update.Error.Digest": "The downloaded file does not match the checksum published on GitHub and was deleted.",
   "Update.Error.NotWritable": "The app folder cannot be written to: {0}",
   "Update.Error.Replace": "The new version could not be put in place ({0}). The installed version is unchanged.",
+  "Header.Breadcrumb": "FIELD RECORDER  /  HUNT: SHOWDOWN 1896",
   "Common.Close": "Close",
   "Choice.SourceHuntWindow": "Hunt / Connected Game Window",
   "Choice.SourceMonitor": "Selected Monitor (Entire Screen)",

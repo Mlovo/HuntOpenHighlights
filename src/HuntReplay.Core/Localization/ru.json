@@ -225,6 +225,7 @@
   "Update.Error.Digest": "Загруженный файл не совпадает с контрольной суммой на GitHub и был удалён.",
   "Update.Error.NotWritable": "Нет прав на запись в папку приложения: {0}",
   "Update.Error.Replace": "Не удалось установить новую версию ({0}). Установленная версия не изменена.",
+  "Header.Breadcrumb": "ПОЛЕВОЙ РЕКОРДЕР  /  HUNT: SHOWDOWN 1896",
   "Common.Close": "Закрыть",
   "Choice.SourceHuntWindow": "Окно Hunt / подключённой игры",
   "Choice.SourceMonitor": "Выбранный монитор (весь экран)",
