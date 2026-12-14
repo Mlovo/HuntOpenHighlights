@@ -386,6 +386,8 @@
   "Concat.Saved": "Склеено клипов: {0}. Файл {1}.",
   "Concat.Button": "Склеить моменты вокруг всех событий в один клип",
   "Concat.Short": "Склеить",
+  "Share.Copy": "Копировать клип (затем Ctrl+V в Discord, Telegram или папку)",
+  "Share.Copied": "{0} скопирован. Вставьте его через Ctrl+V в Discord, Telegram или папку.",
   "Reel.Button": "Вертикальный ролик 9:16 для TikTok из моментов вокруг всех событий",
   "Reel.Progress": "Собираю ролик 9:16… {0}%",
   "Unit.MegabytesValue": "{0:F1} МБ",

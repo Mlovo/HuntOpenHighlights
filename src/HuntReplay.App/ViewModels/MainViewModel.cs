@@ -209,14 +209,14 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
     public ClipViewModel? SelectedClip
     {
         get => selectedClip;
-        set { if (SetProperty(ref selectedClip, value)) NotifyCommands(DeleteCommand, RenameCommand, TrimCommand, RevealCommand, OpenInPlayerCommand); }
+        set { if (SetProperty(ref selectedClip, value)) NotifyCommands(DeleteCommand, RenameCommand, TrimCommand, RevealCommand, OpenInPlayerCommand, CopyClipCommand); }
     }
     // The gallery list keeps this in step with its SelectedItems, which WPF cannot bind; SelectedClip is the first of them.
     private IReadOnlyList<ClipViewModel> selectedClips = [];
     public IReadOnlyList<ClipViewModel> SelectedClips
     {
         get => selectedClips;
-        set { selectedClips = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsSelectionMode)); OnPropertyChanged(nameof(HasSelection)); OnPropertyChanged(nameof(SelectionSummary)); NotifyCommands(DeleteCommand, RenameCommand, TrimCommand, RevealCommand, OpenInPlayerCommand); }
+        set { selectedClips = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsSelectionMode)); OnPropertyChanged(nameof(HasSelection)); OnPropertyChanged(nameof(SelectionSummary)); NotifyCommands(DeleteCommand, RenameCommand, TrimCommand, RevealCommand, OpenInPlayerCommand, CopyClipCommand); }
     }
     public bool HasSelection => SelectedClips.Count > 0;
     public string SelectionSummary => Loc.Format("Gallery.SelectionSummary", SelectedClips.Count, SelectedClips.Sum(c => c.Clip.Metadata.Bytes) / 1024d / 1024);
@@ -236,7 +236,7 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
             if (value is not null) value.IsPreviewing = true;
             recorder.ProtectPlayingClip(value?.Clip.Metadata.Id);
             OnPropertyChanged(nameof(SelectedEventLabel));
-            NotifyCommands(DeleteCommand, RenameCommand, TrimCommand, RevealCommand, OpenInPlayerCommand, ToggleFavoriteCommand);
+            NotifyCommands(DeleteCommand, RenameCommand, TrimCommand, RevealCommand, OpenInPlayerCommand, ToggleFavoriteCommand, CopyClipCommand);
         }
     }
     // The player bar passes the clip it shows; the card menu and shortcuts pass nothing and act on the selection,
@@ -309,6 +309,7 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
     public IRelayCommand ToggleFavoriteCommand { get; }
     public IRelayCommand ConcatGroupCommand { get; }
     public IRelayCommand ReelGroupCommand { get; }
+    public IRelayCommand CopyClipCommand { get; }
     private bool joining;
     public IRelayCommand DiagnoseCommand { get; }
     public IRelayCommand SaveReportCommand { get; }
@@ -446,6 +447,7 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
             clip => clip is ClipViewModel || SelectedClips.Count > 0 || Target(null) is not null);
         RenameCommand = new RelayCommand<object?>(clip => Safe(() => RenameClip(Target(clip)!)), clip => Target(clip) is not null);
         TrimCommand = new RelayCommand<object?>(clip => TrimRequested?.Invoke(Target(clip)!), clip => Target(clip) is not null);
+        CopyClipCommand = new RelayCommand<object?>(clip => Safe(() => CopyClip(Target(clip)!)), clip => Target(clip) is not null);
         RevealCommand = new RelayCommand<object?>(clip => Safe(() => DesktopIntegration.RevealFile(Target(clip)!.Clip.FullPath)), clip => Target(clip) is not null);
         OpenInPlayerCommand = new RelayCommand<object?>(clip => Safe(() => DesktopIntegration.OpenWithDefaultPlayer(Target(clip)!.Clip.FullPath)), clip => Target(clip) is not null);
         ToggleFavoriteCommand = new RelayCommand<object?>(clip => Safe(() => ToggleFavorite((clip as ClipViewModel ?? PreviewClip)!)), clip => clip is ClipViewModel || PreviewClip is not null);
@@ -833,6 +835,14 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
             Message = Loc.Format("Concat.Saved", clips.Length, Path.GetFileName(target));
         }
         finally { joining = false; }
+    }
+
+    /// <summary>Puts the MP4 on the clipboard as a file, so Ctrl+V attaches it in Discord or Telegram or copies it into a folder.</summary>
+    private void CopyClip(ClipViewModel clip)
+    {
+        if (!File.Exists(clip.Clip.FullPath)) throw new FileNotFoundException(Loc["Trim.SourceMissing"], clip.Clip.FullPath);
+        Clipboard.SetFileDropList([clip.Clip.FullPath]);
+        Message = Loc.Format("Share.Copied", clip.FileName);
     }
 
     private void RenameClip(ClipViewModel clip)

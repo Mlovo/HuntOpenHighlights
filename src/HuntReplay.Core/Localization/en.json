@@ -386,6 +386,8 @@
   "Concat.Saved": "Merged {0} clips into {1}.",
   "Concat.Button": "Merge the moments around every event into one clip",
   "Concat.Short": "Merge",
+  "Share.Copy": "Copy clip (then Ctrl+V in Discord, Telegram or a folder)",
+  "Share.Copied": "{0} copied. Paste it with Ctrl+V in Discord, Telegram or a folder.",
   "Reel.Button": "Vertical 9:16 clip for TikTok from the moments around every event",
   "Reel.Progress": "Making the 9:16 clip… {0}%",
   "Unit.MegabytesValue": "{0:F1} MB",

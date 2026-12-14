@@ -97,6 +97,23 @@
     <!-- Every match group has its own panel; all of them follow the column count the list width allows. -->
     <ItemsPanelTemplate x:Key="GridPanel"><UniformGrid Columns="{Binding TileColumns, RelativeSource={RelativeSource AncestorType=UserControl}}"/></ItemsPanelTemplate>
 
+    <!-- Copy for sharing, shown on a thumbnail on hover and on the selected card. -->
+    <Style x:Key="CopyOverlay" TargetType="Button">
+      <Setter Property="Width" Value="24"/><Setter Property="Height" Value="24"/>
+      <Setter Property="HorizontalAlignment" Value="Right"/><Setter Property="VerticalAlignment" Value="Top"/>
+      <Setter Property="Focusable" Value="False"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Command" Value="{Binding DataContext.CopyClipCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"/>
+      <Setter Property="CommandParameter" Value="{Binding}"/>
+      <Setter Property="ToolTip" Value="{Binding [Share.Copy], Source={x:Static services:LocalizationService.Instance}}"/>
+      <Setter Property="AutomationProperties.Name" Value="{Binding [Share.Copy], Source={x:Static services:LocalizationService.Instance}}"/>
+      <Setter Property="Opacity" Value="0"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="Back" Background="#B30C1013" CornerRadius="4"><TextBlock Text="&#xE72D;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+        <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Back" Property="Background" Value="#E60C1013"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"><Setter Property="Opacity" Value="1"/></DataTrigger>
+        <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"><Setter Property="Opacity" Value="1"/></DataTrigger>
+      </Style.Triggers>
+    </Style>
     <!-- List view: compact horizontal cards. -->
     <DataTemplate x:Key="ListCard">
       <Grid Height="68">
@@ -108,6 +125,8 @@
           <Border Background="#B30C1013" CornerRadius="4" Padding="5,2" Margin="5" HorizontalAlignment="Right" VerticalAlignment="Bottom">
             <TextBlock Text="{Binding Duration}" FontSize="10" FontWeight="SemiBold" Foreground="#FFFFFF"/>
           </Border>
+          <!-- Copy for sharing, on the thumbnail so the card text keeps its width. -->
+          <Button Style="{StaticResource CopyOverlay}" Margin="5"/>
           <!-- The clip in the player. -->
           <Grid Width="26" Height="26" IsHitTestVisible="False" Visibility="{Binding IsPreviewing, Converter={StaticResource BoolVisibility}}">
             <Ellipse Fill="#B30C1013"/>
@@ -143,6 +162,14 @@
           <Border Background="#B30C1013" CornerRadius="4" Padding="6,3" Margin="9" HorizontalAlignment="Right" VerticalAlignment="Bottom">
             <TextBlock Text="{Binding Duration}" FontSize="10" FontWeight="SemiBold" Foreground="#FFFFFF"/>
           </Border>
+          <Button>
+            <Button.Style>
+              <Style TargetType="Button" BasedOn="{StaticResource CopyOverlay}">
+                <Setter Property="Margin" Value="8"/>
+                <Style.Triggers><DataTrigger Binding="{Binding IsPreviewing}" Value="True"><Setter Property="Margin" Value="8,36,8,8"/></DataTrigger></Style.Triggers>
+              </Style>
+            </Button.Style>
+          </Button>
           <CheckBox Margin="8" HorizontalAlignment="Left" VerticalAlignment="Top">
             <CheckBox.Style>
               <Style TargetType="CheckBox" BasedOn="{StaticResource CardCheck}">
@@ -314,6 +341,7 @@
                     <ContextMenu x:Name="PlayerMenu">
                       <MenuItem Header="{Binding Loc[Gallery.TrimVideo]}" Command="{Binding TrimCommand}" CommandParameter="{Binding PreviewClip}"/>
                       <MenuItem Header="{Binding Loc[Gallery.Rename]}" Command="{Binding RenameCommand}" CommandParameter="{Binding PreviewClip}"/>
+                      <MenuItem Header="{Binding Loc[Share.Copy]}" Command="{Binding CopyClipCommand}" CommandParameter="{Binding PreviewClip}"/>
                       <MenuItem Header="{Binding Loc[Gallery.Reveal]}" Command="{Binding RevealCommand}" CommandParameter="{Binding PreviewClip}"/>
                       <MenuItem Header="{Binding Loc[Gallery.OpenInPlayer]}" Command="{Binding OpenInPlayerCommand}" CommandParameter="{Binding PreviewClip}"/>
                       <Separator/>
@@ -571,6 +599,7 @@
                   <ContextMenu x:Name="ClipMenu">
                     <MenuItem Header="{Binding Loc[Gallery.TrimVideo]}" Command="{Binding TrimCommand}" CommandParameter="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
                     <MenuItem Header="{Binding Loc[Gallery.Rename]}" Command="{Binding RenameCommand}" CommandParameter="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContextMenu}}" InputGestureText="F2"/>
+                    <MenuItem Header="{Binding Loc[Share.Copy]}" Command="{Binding CopyClipCommand}" CommandParameter="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
                     <MenuItem Header="{Binding Loc[Gallery.Reveal]}" Command="{Binding RevealCommand}" CommandParameter="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
                     <MenuItem Header="{Binding Loc[Gallery.OpenInPlayer]}" Command="{Binding OpenInPlayerCommand}" CommandParameter="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
                     <Separator/>
