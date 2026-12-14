@@ -59,6 +59,7 @@
           <Border Height="1" Background="{DynamicResource Border}" Margin="0,0,0,16"/>
           <CheckBox Content="{Binding Loc[Storage.AutoCleanup]}" IsChecked="{Binding SettingsEdit.Storage.AutoCleanup}"/>
           <TextBlock Text="{Binding Loc[Storage.DiskLimit]}" Margin="0,13,0,9"/><ComboBox ItemsSource="{Binding DiskLimits}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding SettingsEdit.Storage.LimitGb}" Width="230" HorizontalAlignment="Left"/>
+          <TextBlock Text="{Binding Loc[Storage.MaxAge]}" Margin="0,13,0,9"/><ComboBox ItemsSource="{Binding MaxAges}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding SettingsEdit.Storage.MaxAgeDays}" Width="230" HorizontalAlignment="Left"/>
           <TextBlock Text="{Binding Loc[Storage.CleanupHint]}" Style="{DynamicResource MutedText}" Margin="0,15,0,0"/>
         </StackPanel></Border>
       </StackPanel></ScrollViewer></TabItem>

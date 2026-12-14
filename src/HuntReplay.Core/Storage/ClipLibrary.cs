@@ -216,10 +216,32 @@ public sealed class ClipLibrary(string directory, string storeRoot)
         RetireLegacy(clip.FullPath, null);
     }
 
+    /// <summary>Auto-cleanup after a save: clips past the age limit first, then the oldest ones over the size limit.</summary>
     public int EnforceLimit(StorageSettings settings, ISet<Guid>? protectedIds = null)
     {
-        if (!settings.AutoCleanup || settings.LimitGb == 0) return 0;
-        return EnforceByteLimit(settings.LimitGb * 1_000_000_000L, protectedIds);
+        if (!settings.AutoCleanup) return 0;
+        var removed = settings.MaxAgeDays > 0 ? EnforceMaxAge(TimeSpan.FromDays(settings.MaxAgeDays), DateTimeOffset.Now, protectedIds) : 0;
+        if (settings.LimitGb > 0) removed += EnforceByteLimit(settings.LimitGb * 1_000_000_000L, protectedIds);
+        return removed;
+    }
+
+    /// <summary>Deletes clips created before <paramref name="now"/> minus <paramref name="maxAge"/>; favorites and protected clips stay.</summary>
+    public int EnforceMaxAge(TimeSpan maxAge, DateTimeOffset now, ISet<Guid>? protectedIds = null)
+    {
+        if (maxAge <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(maxAge));
+        var cutoff = now - maxAge;
+        lock (Gate)
+        {
+            var removed = 0;
+            foreach (var clip in List())
+            {
+                if (clip.Metadata.CreatedAt >= cutoff || clip.Metadata.Favorite || protectedIds?.Contains(clip.Metadata.Id) == true) continue;
+                try { DeleteListed(clip); removed++; }
+                catch (IOException) { /* Busy files are not force-deleted. */ }
+                catch (UnauthorizedAccessException) { }
+            }
+            return removed;
+        }
     }
 
     /// <summary>

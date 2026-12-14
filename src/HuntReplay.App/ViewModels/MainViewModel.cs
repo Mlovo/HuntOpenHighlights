@@ -370,6 +370,8 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
     public IReadOnlyList<int> GopLengths { get; } = [1, 2];
     public IReadOnlyList<Choice<AudioMode>> AudioModes => audioModes;
     public IReadOnlyList<Choice<int>> DiskLimits => diskLimits;
+    private readonly Choice<int>[] maxAges = [new(7, ""), new(14, ""), new(30, ""), new(90, ""), new(0, "")];
+    public IReadOnlyList<Choice<int>> MaxAges => maxAges;
     public IReadOnlyList<Choice<int>> Hotkeys { get; } = Enumerable.Range(0x70, 12).Select(k => new Choice<int>(k, "F" + (k - 0x6F))).ToArray();
 
     private void RebuildChoices()
@@ -393,6 +395,7 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
         diskLimits[1].Label = Loc.Format("Choice.DiskLimitGb", 30);
         diskLimits[2].Label = Loc.Format("Choice.DiskLimitGb", 60);
         diskLimits[3].Label = Loc["Choice.DiskUnlimited"];
+        foreach (var age in maxAges) age.Label = age.Value == 0 ? Loc["Choice.AgeForever"] : Loc.Format("Choice.AgeDays", age.Value);
 
         overlayCorners[0].Label = Loc["Choice.CornerTopLeft"];
         overlayCorners[1].Label = Loc["Choice.CornerTopRight"];

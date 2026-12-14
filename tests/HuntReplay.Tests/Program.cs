@@ -165,6 +165,25 @@ public static partial class Program
             l.EnforceByteLimit(15, new HashSet<Guid> { newest.Metadata.Id }); True(l.FavoritesOverLimit);
             l.EnforceByteLimit(100); False(l.FavoritesOverLimit);
         }));
+        Test("age retention deletes only old clips that are not starred or protected", () => InLibrary((path, store) =>
+        {
+            var l = new ClipLibrary(path, store);
+            var old = CreateClip(l, "old.mp4", 8, DateTimeOffset.Now.AddDays(-10));
+            var fav = l.SetFavorite(CreateClip(l, "fav.mp4", 8, DateTimeOffset.Now.AddDays(-10)), true);
+            var kept = CreateClip(l, "kept.mp4", 8, DateTimeOffset.Now.AddDays(-10));
+            var fresh = CreateClip(l, "fresh.mp4", 8, DateTimeOffset.Now.AddDays(-2));
+            var settings = new StorageSettings { Directory = path, AutoCleanup = true, LimitGb = 0, MaxAgeDays = 7 };
+            Equal(1, l.EnforceLimit(settings, new HashSet<Guid> { kept.Metadata.Id }));
+            False(File.Exists(old.FullPath)); True(File.Exists(fav.FullPath)); True(File.Exists(kept.FullPath)); True(File.Exists(fresh.FullPath));
+            settings.AutoCleanup = false; settings.MaxAgeDays = 1;
+            Equal(0, l.EnforceLimit(settings)); True(File.Exists(fresh.FullPath));
+        }));
+        Test("age limit accepts only the offered choices", () =>
+        {
+            var s = new StudioSettings(); s.Storage.MaxAgeDays = 30; s.Validate();
+            s.Storage.MaxAgeDays = 5;
+            try { s.Validate(); throw new Exception("Expected InvalidDataException"); } catch (InvalidDataException) { }
+        });
         Test("unlimited retention deletes nothing", () => InLibrary((path, store) =>{var l=new ClipLibrary(path, store);CreateClip(l,"a.mp4",10);Equal(0,l.EnforceLimit(new(){Directory=path,AutoCleanup=true,LimitGb=0}));}));
         Test("bad sidecar cannot hide healthy clips", () => InLibrary((path, store) => { var l = new ClipLibrary(path, store); CreateClip(l, "a.mp4", 10); File.WriteAllText(Path.Combine(path, "bad.mp4.hunt.json"), "garbage"); Equal(1, l.List().Count); l.Maintain(); Equal(1, l.List().Count); True(File.Exists(Path.Combine(path, "bad.mp4.hunt.json"))); }));
         Test("clips folder holds only MP4 files through register, rename and delete", () => InLibrary((path, store) =>

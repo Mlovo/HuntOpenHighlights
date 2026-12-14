@@ -94,6 +94,7 @@ public sealed class StudioSettings
         Require(!string.IsNullOrWhiteSpace(Storage.Directory) && Path.IsPathFullyQualified(Storage.Directory),
             "Settings.StorageAbsolute");
         Require(Storage.LimitGb is 0 or 15 or 30 or 60, "Settings.DiskLimitRange");
+        Require(Storage.MaxAgeDays is 0 or 7 or 14 or 30 or 90, "Settings.MaxAgeRange");
         ClipFileName.ValidateTemplate(Storage.FileNameTemplate);
         Require(System.HotkeyVirtualKey is >= 0x70 and <= 0x7B, "Settings.HotkeyRange");
         Require(Enum.IsDefined(System.OverlayCorner) && System.OverlaySeconds is 2 or 3 or 5, "Settings.OverlayRange");
@@ -166,6 +167,8 @@ public sealed class StorageSettings
     public string FileNameTemplate { get; set; } = "Hunt_{event}_{date}_{time}.mp4";
     public bool AutoCleanup { get; set; }
     public int LimitGb { get; set; } = 30;
+    /// <summary>Auto-cleanup also deletes clips older than this many days; 0 keeps them however old.</summary>
+    public int MaxAgeDays { get; set; }
 }
 
 public sealed class SystemSettings
