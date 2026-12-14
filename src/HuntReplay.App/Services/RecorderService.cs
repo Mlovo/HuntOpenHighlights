@@ -204,16 +204,27 @@ internal sealed class RecorderService : IAsyncDisposable
     private async Task TimerLoopAsync()
     {
         using var tick = new PeriodicTimer(TimeSpan.FromMilliseconds(250));
+        string? lastError = null; // A fault that repeats every tick is reported once, not four times a second.
         try
         {
             while (await tick.WaitForNextTickAsync(stop.Token).ConfigureAwait(false))
             {
-                lock (state) if (engine is not null && !stopping) FlushReady(force: false);
-                Changed?.Invoke();
+                // One failed pass must not end the loop: accepted highlights would never be exported.
+                try
+                {
+                    lock (state) if (engine is not null && !stopping) FlushReady(force: false);
+                    Changed?.Invoke();
+                    lastError = null;
+                }
+                catch (Exception ex) when (ex.Message != lastError)
+                {
+                    lastError = ex.Message;
+                    log.Write(Text.Format("Log.SchedulerError", ex.Message), "ERROR");
+                }
+                catch (Exception) { }
             }
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
-        catch (Exception ex) { log.Write(Text.Format("Log.SchedulerError", ex.Message), "ERROR"); }
     }
 
     private void FlushReady(bool force)
