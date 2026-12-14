@@ -243,7 +243,7 @@ public sealed class ClipLibrary(string directory, string storeRoot)
             Directory.CreateDirectory(recordsDirectory);
             Directory.CreateDirectory(thumbnailsDirectory);
             var adopted = AdoptLegacy();
-            var relocated = FollowFolderMove();
+            var relocated = FollowFolderMove() + FollowRenames();
             var pruned = PruneOrphans();
             RemoveStaleTemporaryFiles();
             return new(adopted, relocated, pruned);
@@ -321,6 +321,49 @@ public sealed class ClipLibrary(string directory, string storeRoot)
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
         return moved;
+    }
+
+    /// <summary>
+    /// A clip renamed outside Studio: its record lost its MP4 and an MP4 without a record appeared. They are paired
+    /// only when the byte size matches exactly and neither side has another candidate; anything ambiguous is left
+    /// for PruneOrphans, as before.
+    /// </summary>
+    private int FollowRenames()
+    {
+        if (!Directory.Exists(Root) || PresentFileNames() is not { } present) return 0;
+        var records = ReadRecords().Where(r => SameFolder(r.Record.Folder)).ToList();
+        var orphans = records.Where(r => r.Record.Clip.Bytes > 0 && !present.Contains(r.Record.Clip.FileName)).ToList();
+        if (orphans.Count == 0) return 0;
+        var claimed = records.Select(r => r.Record.Clip.FileName)
+            .Concat(ReadLegacy().Select(l => Path.GetFileName(l.Mp4Path)))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var candidates = present
+            .Where(name => name.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase) &&
+                !name.EndsWith(".partial.mp4", StringComparison.OrdinalIgnoreCase) &&
+                !claimed.Contains(name) && ClipFileName.IsSafeName(name))
+            .Select(name => (Name: name, Bytes: SizeOf(Path.Combine(Root, name))))
+            .Where(c => c.Bytes > 0)
+            .GroupBy(c => c.Bytes).Where(g => g.Count() == 1)
+            .ToDictionary(g => g.Key, g => g.Single().Name);
+        var moved = 0;
+        foreach (var group in orphans.GroupBy(o => o.Record.Clip.Bytes).Where(g => g.Count() == 1))
+        {
+            if (!candidates.TryGetValue(group.Key, out var name)) continue;
+            var (filePath, record) = group.Single();
+            try
+            {
+                WriteJson(filePath, record with { Clip = record.Clip with { FileName = name } });
+                moved++;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+        return moved;
+    }
+
+    private static long SizeOf(string path)
+    {
+        try { return IsManagedMp4(path) ? new FileInfo(path).Length : -1; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return -1; }
     }
 
     private int PruneOrphans()

@@ -184,6 +184,25 @@ public static partial class Program
             Equal(1, l.Maintain().Relocated);
             Equal(clip.Metadata.Id, l.List().Single().Metadata.Id);
         }));
+        Test("a clip renamed outside Studio keeps its record and favorite", () => InLibrary((path, store) =>
+        {
+            var l = new ClipLibrary(path, store);
+            var clip = l.SetFavorite(CreateClip(l, "a.mp4", 10), true);
+            CreateClip(l, "b.mp4", 20);
+            File.Move(clip.FullPath, Path.Combine(path, "my best.mp4"));
+            Equal(1, l.Maintain().Relocated);
+            var moved = l.List().Single(c => c.Metadata.Id == clip.Metadata.Id);
+            Equal("my best.mp4", moved.Metadata.FileName); True(moved.Metadata.Favorite);
+        }));
+        Test("an ambiguous rename outside Studio is pruned, not guessed", () => InLibrary((path, store) =>
+        {
+            var l = new ClipLibrary(path, store);
+            var clip = CreateClip(l, "a.mp4", 10);
+            File.Move(clip.FullPath, Path.Combine(path, "x.mp4"));
+            using (var other = File.Create(Path.Combine(path, "y.mp4"))) other.SetLength(10);
+            var report = l.Maintain();
+            Equal(0, report.Relocated); Equal(1, report.Pruned); Equal(0, l.List().Count);
+        }));
         Test("maintenance prunes records of deleted MP4 files but keeps other clips folders", () => InLibrary((path, store) =>
         {
             var first = Path.Combine(path, "First"); var second = Path.Combine(path, "Second");
