@@ -29,6 +29,7 @@ internal sealed class RecorderService : IAsyncDisposable
     private bool stopping;
     private const int MaximumExportSnapshots = 2;
     private int exportCount;
+    private bool favoritesOverLimitReported; // Exporter thread only.
     private TaskCompletionSource exportsIdle = CompletedSource();
     private Guid? protectedClip;
     private StudioSettings settings;
@@ -302,6 +303,10 @@ internal sealed class RecorderService : IAsyncDisposable
                 {
                     var removed = library.EnforceLimit(job.Settings.Storage, protectedIds);
                     if (removed > 0) log.Write(Text.Format("Log.AutoCleanup", removed));
+                    // Said once until it changes: repeating it on every kill would bury the rest of the log.
+                    if (library.FavoritesOverLimit && !favoritesOverLimitReported)
+                        log.Write(Text.Format("Log.FavoritesOverLimit", job.Settings.Storage.LimitGb), "ERROR");
+                    favoritesOverLimitReported = library.FavoritesOverLimit;
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 { log.Write(Text.Format("Log.AutoCleanupFailed", ex.Message), "WARN"); }

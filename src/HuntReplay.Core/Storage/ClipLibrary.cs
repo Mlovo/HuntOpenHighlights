@@ -220,15 +220,23 @@ public sealed class ClipLibrary(string directory, string storeRoot)
         return EnforceByteLimit(settings.LimitGb * 1_000_000_000L, protectedIds);
     }
 
+    /// <summary>
+    /// Set by the last retention pass: starred clips alone exceed the limit, so every pass deletes all regular clips
+    /// except the protected ones. The user has to unstar clips or raise the limit.
+    /// </summary>
+    public bool FavoritesOverLimit { get; private set; }
+
     public int EnforceByteLimit(long limit, ISet<Guid>? protectedIds = null)
     {
         if (limit < 0) throw new ArgumentOutOfRangeException(nameof(limit));
+        FavoritesOverLimit = false;
         if (limit == 0) return 0;
         lock (Gate)
         {
             // One listing for the whole pass: per-clip Delete would re-read every record for each removal.
             var clips = List();
             var bytes = clips.Sum(c => c.Metadata.Bytes);
+            FavoritesOverLimit = clips.Where(c => c.Metadata.Favorite).Sum(c => c.Metadata.Bytes) > limit;
             var removed = 0;
             foreach (var clip in clips.OrderBy(c => c.Metadata.CreatedAt))
             {

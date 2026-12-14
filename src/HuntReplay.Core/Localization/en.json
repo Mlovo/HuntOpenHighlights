@@ -406,6 +406,7 @@
   "Log.ClipTruncated": "The clip is shorter than requested: the buffer was warming up, memory was limited, or the game had closed.",
   "Log.AutoCleanup": "Auto-cleanup: removed own clips: {0}.",
   "Log.AutoCleanupFailed": "Clip saved, but auto-cleanup did not finish: {0}",
+  "Log.FavoritesOverLimit": "Starred clips alone take more than the {0} GB limit, so auto-cleanup deletes every new clip after the next one. Unstar some clips or raise the limit in Settings.",
   "Log.ExportFailed": "Could not finish saving the MP4: {0}",
   "Ipc.Listening": "IPC listening on {0}",
   "Ipc.BusyNvidia": "The pipe is held by the running NVIDIA service (NvContainer). Allow pausing it at startup or turn off Highlights in the NVIDIA overlay.",
