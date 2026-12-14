@@ -7,7 +7,7 @@ public sealed record JoinSegment(string Path, double Start, double End);
 public static class ClipJoin
 {
     /// <summary>Seconds kept before each event: the fight that leads up to it.</summary>
-    public const double Before = 8;
+    public const double Before = 5;
     /// <summary>Seconds kept after each event.</summary>
     public const double After = 3;
     /// <summary>A clip without event markers (a manual save, a record before 0.2.3) keeps this much of its end.</summary>

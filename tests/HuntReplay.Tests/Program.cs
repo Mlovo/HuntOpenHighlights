@@ -137,9 +137,9 @@ public static partial class Program
         Test("a joined edit keeps the moments around events", () => {
             ClipMetadata C(double duration, params double[] at) => new(){FileName="x.mp4",EventTag="HUNTER_KILLED",DurationSeconds=duration,Markers=at.Select(s=>new EventMarker("HUNTER_KILLED",s)).ToArray()};
             var one = ClipJoin.Segments("a.mp4", C(25.5, 20.5));
-            Equal(1, one.Count); Equal(12.5, one[0].Start); Equal(23.5, one[0].End);
+            Equal(1, one.Count); Equal(15.5, one[0].Start); Equal(23.5, one[0].End);
             var multi = ClipJoin.Segments("m.mp4", C(40, 20, 24, 36)); // 20 and 24 overlap; 36 stands alone.
-            Equal(2, multi.Count); Equal(12.0, multi[0].Start); Equal(27.0, multi[0].End); Equal(28.0, multi[1].Start); Equal(39.0, multi[1].End);
+            Equal(2, multi.Count); Equal(15.0, multi[0].Start); Equal(27.0, multi[0].End); Equal(31.0, multi[1].Start); Equal(39.0, multi[1].End);
             var early = ClipJoin.Segments("e.mp4", C(10, 2)); Equal(0.0, early[0].Start); Equal(5.0, early[0].End);
             var manual = ClipJoin.Segments("n.mp4", C(60)); Equal(45.0, manual[0].Start); Equal(60.0, manual[0].End);
         });
