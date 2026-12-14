@@ -25,5 +25,6 @@
     <Compile Include="../../src/HuntReplay.App/ViewModels/Choice.cs" Link="Production/Choice.cs" />
     <Compile Include="../../src/HuntReplay.App/ViewModels/DeviceSelectionViewModel.cs" Link="Production/DeviceSelectionViewModel.cs" />
     <Compile Include="../../src/HuntReplay.App/Views/Converters.cs" Link="Production/Converters.cs" />
+    <Compile Include="../../src/HuntReplay.App/Controls/ClipBorder.cs" Link="Production/ClipBorder.cs" />
   </ItemGroup>
 </Project>

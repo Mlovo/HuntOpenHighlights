@@ -311,6 +311,9 @@ public static class E2EInfrastructure
         ResourceDictionary Parse(string file) => (ResourceDictionary)XamlReader.Parse(File.ReadAllText(Path.Combine(themes, file)).Replace(
             "clr-namespace:HuntReplay.App.Views\"",
             "clr-namespace:HuntReplay.App.Views;assembly=HuntReplay.E2ETests\"",
+            StringComparison.Ordinal).Replace(
+            "clr-namespace:HuntReplay.App.Controls\"",
+            "clr-namespace:HuntReplay.App.Controls;assembly=HuntReplay.E2ETests\"",
             StringComparison.Ordinal));
         var theme = new ResourceDictionary();
         theme.MergedDictionaries.Add(Parse("Palette.Dark.xaml"));
