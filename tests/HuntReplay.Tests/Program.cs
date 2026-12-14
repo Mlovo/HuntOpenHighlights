@@ -184,6 +184,15 @@ public static partial class Program
             Equal(1, l.Maintain().Relocated);
             Equal(clip.Metadata.Id, l.List().Single().Metadata.Id);
         }));
+        Test("registering over an existing clip replaces its record", () => InLibrary((path, store) =>
+        {
+            var l = new ClipLibrary(path, store);
+            var old = l.SetFavorite(CreateClip(l, "a.mp4", 10), true); File.WriteAllBytes(old.ThumbnailPath, [1]);
+            var fresh = CreateClip(l, "a.mp4", 20);
+            var listed = l.List().Single();
+            Equal(fresh.Metadata.Id, listed.Metadata.Id); Equal(20L, listed.Metadata.Bytes); False(listed.Metadata.Favorite);
+            False(File.Exists(old.RecordPath)); False(File.Exists(old.ThumbnailPath));
+        }));
         Test("a clip renamed outside Studio keeps its record and favorite", () => InLibrary((path, store) =>
         {
             var l = new ClipLibrary(path, store);

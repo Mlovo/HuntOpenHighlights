@@ -110,7 +110,18 @@ public sealed class ClipLibrary(string directory, string storeRoot)
         {
             EnsureChild(path);
             if (!File.Exists(path) || IsLink(path)) throw new IOException(Text.Get("Library.ClipMissingOrLink"));
-            return WriteRecord(path, metadata with { FileName = Path.GetFileName(path), Bytes = new FileInfo(path).Length });
+            var name = Path.GetFileName(path);
+            var registered = WriteRecord(path, metadata with { FileName = name, Bytes = new FileInfo(path).Length });
+            // The file replaced an existing clip (a fragment saved over it): that clip's record now describes nothing.
+            foreach (var (filePath, record) in ReadRecords())
+            {
+                if (record.Clip.Id == registered.Metadata.Id || !SameFolder(record.Folder) ||
+                    !string.Equals(record.Clip.FileName, name, StringComparison.OrdinalIgnoreCase)) continue;
+                DeleteIfExists(filePath);
+                DeleteIfExists(ThumbnailPathFor(record.Clip.Id));
+            }
+            RetireLegacy(path, null);
+            return registered;
         }
     }
 
