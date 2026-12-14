@@ -313,6 +313,7 @@
   "Gallery.MatchHeader": "Матч {0} · {1}",
   "Gallery.FragmentsHeader": "Фрагменты · {0}",
   "Gallery.FragmentsMatchHeader": "Вырезаны в плеере",
+  "Gallery.SessionEditsHeader": "Склейки сессии",
   "Gallery.ManualHeader": "Ручные сохранения · {0}",
   "Gallery.GroupClips": "клипов:",
   "Gallery.NoMatches": "Нет подходящих клипов",

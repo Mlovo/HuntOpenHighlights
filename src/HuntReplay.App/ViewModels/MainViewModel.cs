@@ -814,6 +814,8 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
             var edit = library.Register(target, new ClipMetadata
             {
                 FileName = Path.GetFileName(target), EventTag = "MONTAGE", Events = ["MONTAGE"], SourceId = clips[0].Clip.Metadata.Id,
+                // A whole-session edit is shown beside the matches; a match edit stays in its match.
+                GroupId = clips.Any(c => c.SessionGroup == header) ? ClipGrouping.SessionEditGroup : "",
                 CreatedAt = DateTimeOffset.Now, DurationSeconds = offset, Encoder = "stream copy", Markers = markers.ToArray()
             });
             try { NativeCaptureEngine.SaveThumbnail(target, edit.ThumbnailPath); }
@@ -1136,9 +1138,10 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
                 ? Loc.Format("Gallery.SessionHeader", GroupTimes(session, withDate: true), session.Matches)
                 : Loc.Format("Gallery.SessionHeaderNoMatches", GroupTimes(session, withDate: true)));
             clip.SessionGroup.CanJoin = !session.Fragments;
-            clip.MatchGroup = Header(match, () => match.Fragments ? Loc["Gallery.FragmentsMatchHeader"] : match.Number > 0
+            clip.MatchGroup = Header(match, () => match.SessionEdits ? Loc["Gallery.SessionEditsHeader"] : match.Fragments ? Loc["Gallery.FragmentsMatchHeader"] : match.Number > 0
                 ? Loc.Format("Gallery.MatchHeader", match.Number, GroupTimes(match, withDate: false))
                 : Loc.Format("Gallery.ManualHeader", GroupTimes(match, withDate: false)));
+            clip.MatchGroup.CanJoin = !match.Fragments && !match.SessionEdits; // Those runs hold only copies.
         }
     }
 

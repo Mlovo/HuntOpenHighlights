@@ -128,6 +128,11 @@ public static partial class Program
             True(g[cut.Id]==g[kill.Id]); True(g[cutOfCut.Id]==g[kill.Id]);
             Equal(t0,g[kill.Id].Match.End); Equal(1,g[kill.Id].Session.Matches);
             True(g[orphan.Id].Session.Fragments); False(g[kill.Id].Session.Fragments);
+            var sessionEdit=new ClipMetadata{FileName="s.mp4",EventTag="MONTAGE",SourceId=kill.Id,GroupId=ClipGrouping.SessionEditGroup,CreatedAt=t0.AddMinutes(130),DurationSeconds=40};
+            var matchEdit=new ClipMetadata{FileName="m.mp4",EventTag="MONTAGE",SourceId=kill.Id,CreatedAt=t0.AddMinutes(131),DurationSeconds=40};
+            var h=ClipGrouping.Build(new[]{kill,sessionEdit,matchEdit});
+            True(h[sessionEdit.Id].Session==h[kill.Id].Session); True(h[sessionEdit.Id].Match.SessionEdits); False(h[sessionEdit.Id].Match==h[kill.Id].Match);
+            True(h[matchEdit.Id].Match==h[kill.Id].Match); Equal(t0,h[kill.Id].Session.End);
         });
         Test("a joined edit keeps the moments around events", () => {
             ClipMetadata C(double duration, params double[] at) => new(){FileName="x.mp4",EventTag="HUNTER_KILLED",DurationSeconds=duration,Markers=at.Select(s=>new EventMarker("HUNTER_KILLED",s)).ToArray()};

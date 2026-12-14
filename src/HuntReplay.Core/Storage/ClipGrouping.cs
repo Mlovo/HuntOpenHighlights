@@ -11,6 +11,8 @@ public sealed class ClipGroup
     public int Matches { get; internal set; }
     /// <summary>The run of fragments whose source clip is unknown or gone; it belongs to no session.</summary>
     public bool Fragments { get; internal set; }
+    /// <summary>The run, inside a session, of edits joined from the whole session rather than one match.</summary>
+    public bool SessionEdits { get; internal set; }
 }
 
 public sealed record ClipPlacement(ClipGroup Session, ClipGroup Match);
@@ -27,6 +29,9 @@ public static class ClipGrouping
 {
     public static readonly TimeSpan SessionGap = TimeSpan.FromMinutes(30);
     public static readonly TimeSpan LegacyMatchGap = TimeSpan.FromMinutes(20);
+
+    /// <summary>GroupId of an edit joined from a whole session: it is filed beside the matches, not in the first one.</summary>
+    public const string SessionEditGroup = "session-edit";
 
     /// <summary>A fragment saved from the player or an edit joined from clips: copies of moments already in other clips.</summary>
     public static bool IsDerived(ClipMetadata clip) => clip.EventTag is "TRIMMED" or "MONTAGE";
@@ -75,10 +80,21 @@ public static class ClipGrouping
             result[clip.Id] = new(session, match);
         }
         ClipPlacement? loose = null;
+        var sessionEdits = new Dictionary<ClipGroup, ClipGroup>();
         // Oldest first, so a fragment of a fragment finds its source already placed.
         foreach (var clip in all.Where(IsDerived).OrderBy(c => c.CreatedAt))
         {
-            if (clip.SourceId is { } source && result.TryGetValue(source, out var place)) { result[clip.Id] = place; continue; }
+            if (clip.SourceId is { } source && result.TryGetValue(source, out var place))
+            {
+                if (clip.GroupId == SessionEditGroup && !place.Session.Fragments)
+                {
+                    if (!sessionEdits.TryGetValue(place.Session, out var edits))
+                        sessionEdits[place.Session] = edits = new ClipGroup { SessionEdits = true, Start = place.Session.Start, End = place.Session.End };
+                    place = new(place.Session, edits);
+                }
+                result[clip.Id] = place;
+                continue;
+            }
             var (start, end) = (StartOf(clip), clip.CreatedAt);
             loose ??= new(new ClipGroup { Fragments = true, Start = start, End = end }, new ClipGroup { Fragments = true, Start = start, End = end });
             foreach (var group in new[] { loose.Session, loose.Match })
