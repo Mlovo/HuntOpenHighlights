@@ -780,8 +780,9 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
     }
 
     /// <summary>
-    /// Joins the clips of a match or session, in recording order, into one MP4 in the clips folder. Fragments and
-    /// earlier edits are left out: they repeat moments already in the clips. The edit is filed with its first clip.
+    /// Joins the moments around the events of a match or session, in recording order, into one MP4 in the clips
+    /// folder (see <see cref="ClipJoin"/>). Fragments and earlier edits are left out: they repeat moments already in
+    /// the clips. The edit is filed with its first clip.
     /// </summary>
     private async Task ConcatGroupAsync(ClipGroupHeader? header)
     {
@@ -796,14 +797,19 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
             var target = library.NewPath(recorder.Settings.Storage.FileNameTemplate, "MONTAGE", DateTimeOffset.Now);
             Message = Loc.Format("Concat.Progress", 0);
             var progress = new Progress<double>(p => Message = Loc.Format("Concat.Progress", (int)Math.Round(p * 100)));
-            await VideoTrimmingService.Instance.ConcatAsync(clips.Select(c => c.Clip.FullPath).ToArray(), target, progress);
-            // Each clip's markers move by the length of the clips before it, so the timeline still shows every event.
+            // Only the moments around each event go in, so a long match does not become minutes of walking.
+            var pieces = clips.SelectMany(c => ClipJoin.Segments(c.Clip.FullPath, c.Clip.Metadata).Select(s => (Clip: c, Segment: s))).ToArray();
+            if (pieces.Length < 2) { Message = Loc["Concat.TooFew"]; return; }
+            var used = await VideoTrimmingService.Instance.ConcatAsync(pieces.Select(p => p.Segment).ToArray(), target, progress);
+            // A segment starts at a keyframe, so each event keeps its place: offset in the edit plus its time past that start.
             double offset = 0;
             var markers = new List<EventMarker>();
-            foreach (var clip in clips)
+            for (int i = 0; i < pieces.Length; i++)
             {
-                markers.AddRange(clip.Clip.Metadata.Markers.Select(m => m with { Seconds = m.Seconds + offset }));
-                offset += clip.Clip.Metadata.DurationSeconds;
+                var (clip, segment) = pieces[i];
+                markers.AddRange(clip.Clip.Metadata.Markers.Where(m => m.Seconds >= used[i] && m.Seconds <= segment.End)
+                    .Select(m => m with { Seconds = offset + m.Seconds - used[i] }));
+                offset += segment.End - used[i];
             }
             var edit = library.Register(target, new ClipMetadata
             {

@@ -91,8 +91,11 @@ internal static class NativeMethods
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     internal static extern int hr_concat(
         [MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.LPWStr)] string[] source_paths,
+        double[] starts,
+        double[] ends,
         int count,
         string target_path,
+        [Out] double[]? used_starts,
         hr_trim_progress_callback? progress_cb,
         IntPtr user);
 

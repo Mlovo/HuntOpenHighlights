@@ -1,5 +1,6 @@
 using HuntReplay.App.Interop;
 using HuntReplay.Core.Localization;
+using HuntReplay.Core.Storage;
 
 namespace HuntReplay.App.Services;
 
@@ -125,17 +126,19 @@ public sealed class VideoTrimmingService
     }
 
     /// <summary>
-    /// Joins clips end to end into <paramref name="targetPath"/> by stream copy. Like a trim, the engine writes a
-    /// temporary file, so the target appears only when the whole join succeeded.
+    /// Joins segments of clips end to end into <paramref name="targetPath"/> by stream copy. Like a trim, the engine
+    /// writes a temporary file, so the target appears only when the whole join succeeded.
     /// </summary>
-    public async Task ConcatAsync(IReadOnlyList<string> sourcePaths, string targetPath,
+    /// <returns>Where each segment really starts in its clip: the last keyframe at or before the requested start.</returns>
+    public async Task<double[]> ConcatAsync(IReadOnlyList<JoinSegment> segments, string targetPath,
         IProgress<double>? progress = null, CancellationToken cancellationToken = default)
     {
-        if (sourcePaths.Count < 2) throw new ArgumentException(Text.Get("Concat.TooFew"), nameof(sourcePaths));
-        var sources = sourcePaths.Select(Path.GetFullPath).ToArray();
-        foreach (var source in sources)
+        if (segments.Count < 2) throw new ArgumentException(Text.Get("Concat.TooFew"), nameof(segments));
+        var sources = segments.Select(s => Path.GetFullPath(s.Path)).ToArray();
+        foreach (var source in sources.Distinct(StringComparer.OrdinalIgnoreCase))
             if (!File.Exists(source)) throw new FileNotFoundException(Text.Get("Trim.SourceMissing"), source);
         string fullTarget = Path.GetFullPath(targetPath);
+        var used = new double[segments.Count];
         await Task.Run(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -149,7 +152,11 @@ public sealed class VideoTrimmingService
             try
             {
                 int result;
-                try { result = NativeMethods.hr_concat(sources, sources.Length, temp, callback, IntPtr.Zero); }
+                try
+                {
+                    result = NativeMethods.hr_concat(sources, segments.Select(s => s.Start).ToArray(), segments.Select(s => s.End).ToArray(),
+                        sources.Length, temp, used, callback, IntPtr.Zero);
+                }
                 finally { GC.KeepAlive(callback); }
                 cancellationToken.ThrowIfCancellationRequested();
                 NativeMethods.Check(result);
@@ -157,6 +164,7 @@ public sealed class VideoTrimmingService
             }
             finally { TryCleanupFile(temp); }
         }, cancellationToken).ConfigureAwait(false);
+        return used;
     }
 
     /// <summary>

@@ -129,6 +129,15 @@ public static partial class Program
             Equal(t0,g[kill.Id].Match.End); Equal(1,g[kill.Id].Session.Matches);
             True(g[orphan.Id].Session.Fragments); False(g[kill.Id].Session.Fragments);
         });
+        Test("a joined edit keeps the moments around events", () => {
+            ClipMetadata C(double duration, params double[] at) => new(){FileName="x.mp4",EventTag="HUNTER_KILLED",DurationSeconds=duration,Markers=at.Select(s=>new EventMarker("HUNTER_KILLED",s)).ToArray()};
+            var one = ClipJoin.Segments("a.mp4", C(25.5, 20.5));
+            Equal(1, one.Count); Equal(12.5, one[0].Start); Equal(23.5, one[0].End);
+            var multi = ClipJoin.Segments("m.mp4", C(40, 20, 24, 36)); // 20 and 24 overlap; 36 stands alone.
+            Equal(2, multi.Count); Equal(12.0, multi[0].Start); Equal(27.0, multi[0].End); Equal(28.0, multi[1].Start); Equal(39.0, multi[1].End);
+            var early = ClipJoin.Segments("e.mp4", C(10, 2)); Equal(0.0, early[0].Start); Equal(5.0, early[0].End);
+            var manual = ClipJoin.Segments("n.mp4", C(60)); Equal(45.0, manual[0].Start); Equal(60.0, manual[0].End);
+        });
         Test("manual saves alone form an unnumbered run", () => { var t0=DateTimeOffset.Now; var m=new ClipMetadata{FileName="m.mp4",EventTag="MANUAL",SessionId="manual",GroupId="manual",CreatedAt=t0,DurationSeconds=60}; var g=ClipGrouping.Build(new[]{m}); Equal(0,g[m.Id].Match.Number); Equal(0,g[m.Id].Session.Matches); });
         Test("kills 12 seconds apart form one clip", () => { var p=new HighlightPlanner(new()); var a=p.Register(Event("a",100))!; var b=p.Register(Event("b",112))!; Equal(a.Id,b.Id); Equal("MULTI_KILL_x2",b.EventTag); Equal(80_000_000L,b.StartUs); Equal(119_000_000L,b.EndUs); Equal(127_000_000L,b.ReadyAtUs); });
         Test("exact 15-second boundary merges", () => { var p=new HighlightPlanner(new()); var a=p.Register(Event("a",100))!; Equal(a.Id,p.Register(Event("b",115))!.Id); });

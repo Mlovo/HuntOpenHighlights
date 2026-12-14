@@ -609,11 +609,13 @@ static bool same_stream(const AVCodecParameters* a, const AVCodecParameters* b) 
     return a->sample_rate == b->sample_rate && a->ch_layout.nb_channels == b->ch_layout.nb_channels && a->format == b->format;
 }
 
-void concat(const wchar_t* const* source_paths, int32_t count, const wchar_t* target_path,
-            hr_trim_progress_callback progress_cb, void* user) {
+void concat(const wchar_t* const* source_paths, const double* starts, const double* ends, int32_t count,
+            const wchar_t* target_path, double* used_starts, hr_trim_progress_callback progress_cb, void* user) {
     struct Input {
         AVFormatContext* format = nullptr;
         std::vector<int> streams; // Video and audio stream indices, in file order.
+        int video = -1;
+        int64_t start_us = 0, end_us = 0;
         ~Input() { if (format) avformat_close_input(&format); }
     };
     std::vector<std::unique_ptr<Input>> inputs;
@@ -621,14 +623,18 @@ void concat(const wchar_t* const* source_paths, int32_t count, const wchar_t* ta
     for (int32_t i = 0; i < count; ++i) {
         if (!source_paths[i] || source_paths[i][0] == L'\0') throw std::runtime_error("Missing concat source path.");
         if (_wcsicmp(source_paths[i], target_path) == 0) throw std::runtime_error("Destination path cannot be one of the sources.");
+        if (!std::isfinite(starts[i]) || !std::isfinite(ends[i]) || starts[i] < 0 || ends[i] - starts[i] < 0.1)
+            throw std::runtime_error("Segment " + std::to_string(i + 1) + " has no valid time range.");
         auto input = std::make_unique<Input>();
         std::string file = utf8(source_paths[i]);
         avcheck(avformat_open_input(&input->format, file.c_str(), nullptr, nullptr), "Open clip for concatenation");
         avcheck(avformat_find_stream_info(input->format, nullptr), "Read clip stream info for concatenation");
         for (unsigned s = 0; s < input->format->nb_streams; ++s) {
             auto type = input->format->streams[s]->codecpar->codec_type;
+            if (type == AVMEDIA_TYPE_VIDEO && input->video < 0) input->video = static_cast<int>(s);
             if (type == AVMEDIA_TYPE_VIDEO || type == AVMEDIA_TYPE_AUDIO) input->streams.push_back(static_cast<int>(s));
         }
+        if (input->video < 0) throw std::runtime_error("Clip " + std::to_string(i + 1) + " has no video stream.");
         // Every clip is checked before the output exists: a mismatch fails fast and writes nothing.
         if (!inputs.empty()) {
             const auto& first = *inputs.front();
@@ -638,10 +644,14 @@ void concat(const wchar_t* const* source_paths, int32_t count, const wchar_t* ta
             if (!same) throw std::runtime_error("Clip " + std::to_string(i + 1) +
                 " was recorded with different video or audio settings; only clips with the same settings can be joined without re-encoding.");
         }
-        if (input->format->duration > 0) total_us += av_rescale_q(input->format->duration, AVRational{1, AV_TIME_BASE}, microseconds);
+        // Times are relative to the file's own start, the way the gallery shows them.
+        int64_t file_start = input->format->start_time != AV_NOPTS_VALUE
+            ? av_rescale_q(input->format->start_time, AVRational{1, AV_TIME_BASE}, microseconds) : 0;
+        input->start_us = file_start + static_cast<int64_t>(starts[i] * 1'000'000.0);
+        input->end_us = file_start + static_cast<int64_t>(ends[i] * 1'000'000.0);
+        total_us += input->end_us - input->start_us;
         inputs.push_back(std::move(input));
     }
-    if (inputs.front()->streams.empty()) throw std::runtime_error("No video or audio stream found in the first clip.");
 
     TrimOutputGuard output(target_path);
     std::string out_file = utf8(target_path);
@@ -671,37 +681,69 @@ void concat(const wchar_t* const* source_paths, int32_t count, const wchar_t* ta
     auto packet = make_packet();
     int64_t offset_us = 0;
     int packets = 0;
-    for (auto& input : inputs) {
-        std::vector<int> map(input->format->nb_streams, -1);
-        for (size_t k = 0; k < input->streams.size(); ++k) map[input->streams[k]] = static_cast<int>(k);
-        // Each clip starts at its own first timestamp; it is moved to where the previous clip ended.
-        int64_t origin_us = input->format->start_time != AV_NOPTS_VALUE
-            ? av_rescale_q(input->format->start_time, AVRational{1, AV_TIME_BASE}, microseconds) : 0;
-        int64_t end_us = 0;
-        while (av_read_frame(input->format, packet.get()) >= 0) {
+    for (size_t n = 0; n < inputs.size(); ++n) {
+        auto& input = *inputs[n];
+        std::vector<int> map(input.format->nb_streams, -1);
+        for (size_t k = 0; k < input.streams.size(); ++k) map[input.streams[k]] = static_cast<int>(k);
+        AVStream* vst = input.format->streams[input.video];
+        // Backward seek lands on the last keyframe at or before the start: stream copy can only begin there.
+        avcheck(av_seek_frame(input.format, input.video, av_rescale_q(input.start_us, microseconds, vst->time_base), AVSEEK_FLAG_BACKWARD),
+            "Seek clip for concatenation");
+        int64_t origin_us = AV_NOPTS_VALUE, segment_end_us = 0;
+        std::vector<bool> done(input.format->nb_streams, false);
+        size_t finished = 0;
+        struct Held { Packet packet; int64_t pts_us, dts_us; };
+        std::vector<Held> held; // Audio read before the first video keyframe fixes the segment's origin.
+        auto emit = [&](AVPacket* pkt, int64_t pts_us, int64_t dts_us) {
+            AVStream* in_st = input.format->streams[pkt->stream_index];
+            AVStream* out_st = output.format->streams[map[pkt->stream_index]];
+            int64_t duration_us = pkt->duration > 0 ? av_rescale_q(pkt->duration, in_st->time_base, microseconds) : 0;
+            segment_end_us = std::max(segment_end_us, pts_us - origin_us + duration_us);
+            pkt->pts = av_rescale_q(offset_us + pts_us - origin_us, microseconds, out_st->time_base);
+            pkt->dts = av_rescale_q(offset_us + std::max(dts_us, origin_us) - origin_us, microseconds, out_st->time_base);
+            pkt->duration = av_rescale_q(duration_us, microseconds, out_st->time_base);
+            pkt->pos = -1;
+            pkt->stream_index = map[pkt->stream_index];
+            write_monotonic(output.format, pkt, last_dts, "Write concatenated packet");
+        };
+        while (finished < input.streams.size() && av_read_frame(input.format, packet.get()) >= 0) {
             int in_idx = packet->stream_index;
-            if (in_idx < 0 || in_idx >= static_cast<int>(map.size()) || map[in_idx] < 0) { av_packet_unref(packet.get()); continue; }
-            AVStream* in_st = input->format->streams[in_idx];
-            AVStream* out_st = output.format->streams[map[in_idx]];
+            if (in_idx < 0 || in_idx >= static_cast<int>(map.size()) || map[in_idx] < 0 || done[in_idx]) { av_packet_unref(packet.get()); continue; }
+            AVStream* in_st = input.format->streams[in_idx];
             int64_t pts = packet->pts != AV_NOPTS_VALUE ? packet->pts : packet->dts;
             int64_t dts = packet->dts != AV_NOPTS_VALUE ? packet->dts : packet->pts;
             if (pts == AV_NOPTS_VALUE) { av_packet_unref(packet.get()); continue; }
-            int64_t pts_us = av_rescale_q(pts, in_st->time_base, microseconds) - origin_us;
-            int64_t dts_us = av_rescale_q(dts, in_st->time_base, microseconds) - origin_us;
-            int64_t duration_us = packet->duration > 0 ? av_rescale_q(packet->duration, in_st->time_base, microseconds) : 0;
-            end_us = std::max(end_us, pts_us + duration_us);
-            packet->pts = av_rescale_q(offset_us + pts_us, microseconds, out_st->time_base);
-            packet->dts = av_rescale_q(offset_us + dts_us, microseconds, out_st->time_base);
-            packet->duration = av_rescale_q(duration_us, microseconds, out_st->time_base);
-            packet->pos = -1;
-            packet->stream_index = map[in_idx];
-            write_monotonic(output.format, packet.get(), last_dts, "Write concatenated packet");
+            int64_t pts_us = av_rescale_q(pts, in_st->time_base, microseconds);
+            int64_t dts_us = av_rescale_q(dts, in_st->time_base, microseconds);
+            if (pts_us > input.end_us) { done[in_idx] = true; ++finished; av_packet_unref(packet.get()); continue; }
+            if (in_idx == input.video) {
+                if (origin_us == AV_NOPTS_VALUE) {
+                    if (!(packet->flags & AV_PKT_FLAG_KEY)) { av_packet_unref(packet.get()); continue; }
+                    origin_us = pts_us;
+                    for (auto& h : held) if (h.pts_us >= origin_us) emit(h.packet.get(), h.pts_us, h.dts_us);
+                    held.clear();
+                }
+                emit(packet.get(), pts_us, dts_us);
+            } else if (origin_us == AV_NOPTS_VALUE) {
+                Held h{make_packet(), pts_us, dts_us};
+                av_packet_move_ref(h.packet.get(), packet.get());
+                held.push_back(std::move(h));
+                continue;
+            } else if (pts_us >= origin_us) {
+                emit(packet.get(), pts_us, dts_us);
+            }
             av_packet_unref(packet.get());
             if (progress_cb && total_us > 0 && ++packets % 50 == 0 &&
-                progress_cb(user, std::clamp(static_cast<double>(offset_us + pts_us) / static_cast<double>(total_us), 0.0, 0.99)) != 0)
+                progress_cb(user, std::clamp(static_cast<double>(offset_us + segment_end_us) / static_cast<double>(total_us), 0.0, 0.99)) != 0)
                 throw std::runtime_error("Concatenation cancelled by the user.");
         }
-        offset_us += end_us;
+        if (origin_us == AV_NOPTS_VALUE) throw std::runtime_error("Segment " + std::to_string(n + 1) + " has no keyframe in its time range.");
+        if (used_starts) {
+            int64_t file_start = input.format->start_time != AV_NOPTS_VALUE
+                ? av_rescale_q(input.format->start_time, AVRational{1, AV_TIME_BASE}, microseconds) : 0;
+            used_starts[n] = static_cast<double>(origin_us - file_start) / 1'000'000.0;
+        }
+        offset_us += segment_end_us;
     }
     avcheck(av_write_trailer(output.format), "Finalize concat MP4 trailer");
     avcheck(avio_closep(&output.format->pb), "Flush concat output file");
