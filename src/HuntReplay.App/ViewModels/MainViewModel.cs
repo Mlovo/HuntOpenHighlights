@@ -72,6 +72,10 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
     public IEnumerable<ClipViewModel> RecentClips => Clips.Take(RecentCount);
     public bool HasClips => Clips.Count > 0;
     public int ClipCount => Clips.Count;
+    /// <summary>The newest game session on the Overview; fragments cut in the player are not part of it.</summary>
+    public SessionStats? LastSession { get; private set; }
+    public bool HasLastSession => LastSession is not null;
+    public string LastSessionTitle => LastSession is { } s ? Loc.Format("Dash.LastSession", GroupTimes(s.Session, withDate: true)) : "";
     public LocalizationService Loc => LocalizationService.Instance;
     public ThemeService ThemeSvc => ThemeService.Instance;
     public string LanguageButtonLabel => Loc["Header.LanguageToggle"];
@@ -182,6 +186,8 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
     private void NotifyLibrary()
     {
         Regroup();
+        LastSession = SessionStats.Latest(Clips.Select(c => c.Clip.Metadata));
+        OnPropertyChanged(nameof(LastSession)); OnPropertyChanged(nameof(HasLastSession)); OnPropertyChanged(nameof(LastSessionTitle));
         foreach (var name in new[] { nameof(RecentClips), nameof(HasClips), nameof(ClipCount), nameof(LibrarySummary), nameof(KillCount), nameof(DownCount), nameof(MultiCount), nameof(FavoriteCount), nameof(ShowFavoritesFilter), nameof(SelectionSummary) })
             OnPropertyChanged(name);
         RefreshFilter();

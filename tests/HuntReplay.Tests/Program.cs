@@ -102,6 +102,20 @@ public static partial class Program
             Equal(t0,g[first.Id].Session.Start); Equal(t0.AddMinutes(3),g[first.Id].Match.Start); Equal(t0.AddMinutes(95),g[late.Id].Match.Start);
             Equal(t0.AddMinutes(130),g[first.Id].Session.End);
         });
+        Test("session stats count the newest session and leave trimmed fragments out", () => {
+            var t0=new DateTimeOffset(2026,12,5,19,0,0,TimeSpan.Zero);
+            ClipMetadata C(string session, int minute, string tag, params string[] events) => new(){FileName="x.mp4",EventTag=tag,Events=events,SessionId=session,GroupId="g",CreatedAt=t0.AddMinutes(minute),DurationSeconds=30};
+            var old=C("s1:1",5,"HUNTER_KILLED","HUNTER_KILLED");
+            var kill=C("s2:1",100,"HUNTER_KILLED","HUNTER_KILLED");
+            var multi=C("s2:1",110,"MULTI_KILL_x2","HUNTER_KILLED","HUNTER_KILLED");
+            var down=C("s2:2",140,"PLAYER_DOWNED","PLAYER_DOWNED");
+            var manual=C("manual",145,"MANUAL","MANUAL");
+            var trimmed=new ClipMetadata{FileName="t.mp4",EventTag="TRIMMED",Events=["TRIMMED"],CreatedAt=t0.AddMinutes(200),DurationSeconds=10};
+            var s=SessionStats.Latest(new[]{old,kill,multi,down,manual,trimmed})!;
+            Equal(3,s.Kills); Equal(1,s.Downs); Equal(1,s.MultiKills); Equal(4,s.Clips); Equal(2,s.Session.Matches);
+            Equal(t0.AddMinutes(145),s.Session.End); // The fragment cut later does not stretch the session.
+            True(SessionStats.Latest(new[]{trimmed}) is null);
+        });
         Test("manual saves alone form an unnumbered run", () => { var t0=DateTimeOffset.Now; var m=new ClipMetadata{FileName="m.mp4",EventTag="MANUAL",SessionId="manual",GroupId="manual",CreatedAt=t0,DurationSeconds=60}; var g=ClipGrouping.Build(new[]{m}); Equal(0,g[m.Id].Match.Number); Equal(0,g[m.Id].Session.Matches); });
         Test("kills 12 seconds apart form one clip", () => { var p=new HighlightPlanner(new()); var a=p.Register(Event("a",100))!; var b=p.Register(Event("b",112))!; Equal(a.Id,b.Id); Equal("MULTI_KILL_x2",b.EventTag); Equal(80_000_000L,b.StartUs); Equal(119_000_000L,b.EndUs); Equal(127_000_000L,b.ReadyAtUs); });
         Test("exact 15-second boundary merges", () => { var p=new HighlightPlanner(new()); var a=p.Register(Event("a",100))!; Equal(a.Id,p.Register(Event("b",115))!.Id); });
