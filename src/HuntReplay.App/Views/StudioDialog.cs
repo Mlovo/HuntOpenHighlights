@@ -68,20 +68,20 @@ internal sealed class StudioDialog : Window
         body.Children.Add(text);
 
         var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(24, 22, 24, 24) };
-        void Add(string key, MessageBoxResult value, bool primary = false, bool cancel = false)
+        void Add(string label, MessageBoxResult value, bool primary = false, bool cancel = false)
         {
-            var button = new Button { Content = loc[key], MinWidth = 96, Margin = new Thickness(10, 0, 0, 0), IsDefault = primary, IsCancel = cancel };
+            var button = new Button { Content = label, MinWidth = 96, Margin = new Thickness(10, 0, 0, 0), IsDefault = primary, IsCancel = cancel };
             if (primary) button.Style = (Style)FindResource("PrimaryButton");
             button.Click += (_, _) => { result = value; DialogResult = true; };
             row.Children.Add(button);
         }
         switch (buttons)
         {
-            case MessageBoxButton.YesNo: Add("Common.No", MessageBoxResult.No, cancel: true); Add("Common.Yes", MessageBoxResult.Yes, primary: true); break;
+            case MessageBoxButton.YesNo: Add(loc["Common.No"], MessageBoxResult.No, cancel: true); Add(loc["Common.Yes"], MessageBoxResult.Yes, primary: true); break;
             case MessageBoxButton.YesNoCancel:
-                Add("Common.Cancel", MessageBoxResult.Cancel, cancel: true); Add("Common.No", MessageBoxResult.No); Add("Common.Yes", MessageBoxResult.Yes, primary: true); break;
-            case MessageBoxButton.OKCancel: Add("Common.Cancel", MessageBoxResult.Cancel, cancel: true); Add("Common.Ok", MessageBoxResult.OK, primary: true); break;
-            default: Add("Common.Ok", MessageBoxResult.OK, primary: true, cancel: true); break;
+                Add(loc["Common.Cancel"], MessageBoxResult.Cancel, cancel: true); Add(loc["Common.No"], MessageBoxResult.No); Add(loc["Common.Yes"], MessageBoxResult.Yes, primary: true); break;
+            case MessageBoxButton.OKCancel: Add(loc["Common.Cancel"], MessageBoxResult.Cancel, cancel: true); Add(loc["Common.Ok"], MessageBoxResult.OK, primary: true); break;
+            default: Add(loc["Common.Ok"], MessageBoxResult.OK, primary: true, cancel: true); break;
         }
         var root = new DockPanel();
         DockPanel.SetDock(row, Dock.Bottom);
