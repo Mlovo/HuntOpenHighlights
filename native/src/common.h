@@ -79,6 +79,7 @@ using Codec = std::unique_ptr<AVCodecContext, CodecDelete>;
 using Buffer = std::unique_ptr<AVBufferRef, BufferDelete>;
 inline Frame make_frame() { auto* p = av_frame_alloc(); if (!p) throw std::bad_alloc(); return Frame(p); }
 inline Packet make_packet() { auto* p = av_packet_alloc(); if (!p) throw std::bad_alloc(); return Packet(p); }
+Codec audio_encoder(); // AAC stereo 48 kHz, the format Studio records (audio.cpp).
 
 // Cropping the container asks for (MP4 'clap'): the AMF AV1 encoder pads e.g. 1922 to 1928 and asks for the 6 padded
 // columns to be cropped. Decoders return the full coded picture, so without this the padding shows as a green stripe.

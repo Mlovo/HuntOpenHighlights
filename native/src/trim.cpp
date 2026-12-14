@@ -761,7 +761,8 @@ void reel(const wchar_t* const* source_paths, const double* starts, const double
           hr_trim_progress_callback progress_cb, void* user) {
     struct Input {
         AVFormatContext* format = nullptr;
-        int video = -1, audio = -1;
+        int video = -1;
+        std::vector<int> audio; // Every sound track: game, and a separately recorded microphone.
         Crop crop;
         int64_t file_start = 0, start_us = 0, end_us = 0;
         ~Input() { if (format) avformat_close_input(&format); }
@@ -779,16 +780,8 @@ void reel(const wchar_t* const* source_paths, const double* starts, const double
         avcheck(avformat_find_stream_info(input->format, nullptr), "Read clip stream info for the reel");
         input->video = av_find_best_stream(input->format, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
         if (input->video < 0) throw std::runtime_error("Clip " + std::to_string(i + 1) + " has no video stream.");
-        for (unsigned s = 0; s < input->format->nb_streams && input->audio < 0; ++s)
-            if (input->format->streams[s]->codecpar->codec_type == AVMEDIA_TYPE_AUDIO) input->audio = static_cast<int>(s);
-        // Video is re-encoded, so any recording settings mix; audio is copied and has to match the first clip.
-        if (!inputs.empty()) {
-            const auto& first = *inputs.front();
-            bool same = (first.audio < 0) == (input->audio < 0) &&
-                (first.audio < 0 || same_stream(first.format->streams[first.audio]->codecpar, input->format->streams[input->audio]->codecpar));
-            if (!same) throw std::runtime_error("Clip " + std::to_string(i + 1) +
-                " was recorded with different audio settings; only clips with the same audio can be joined.");
-        }
+        for (unsigned s = 0; s < input->format->nb_streams; ++s)
+            if (input->format->streams[s]->codecpar->codec_type == AVMEDIA_TYPE_AUDIO) input->audio.push_back(static_cast<int>(s));
         input->crop = container_crop(input->format->streams[input->video]->codecpar);
         input->file_start = input->format->start_time != AV_NOPTS_VALUE
             ? av_rescale_q(input->format->start_time, AVRational{1, AV_TIME_BASE}, microseconds) : 0;
@@ -819,14 +812,16 @@ void reel(const wchar_t* const* source_paths, const double* starts, const double
     out_video->codecpar->codec_tag = 0;
     out_video->time_base = enc->time_base;
     out_video->avg_frame_rate = out_video->r_frame_rate = enc->framerate;
+    // A phone plays one sound track, so the game and a separately recorded microphone are mixed into it, the way
+    // Studio's own Mix mode records them (the microphone's volume is already applied in its track).
     AVStream* out_audio = nullptr;
-    if (first.audio >= 0) {
-        AVStream* in_audio = first.format->streams[first.audio];
+    Codec audio_enc;
+    if (std::any_of(inputs.begin(), inputs.end(), [](const auto& in) { return !in->audio.empty(); })) {
+        audio_enc = audio_encoder();
         out_audio = avformat_new_stream(output.format, nullptr);
         if (!out_audio) throw std::bad_alloc();
-        avcheck(avcodec_parameters_copy(out_audio->codecpar, in_audio->codecpar), "Copy reel audio parameters");
-        out_audio->codecpar->codec_tag = 0;
-        out_audio->time_base = in_audio->time_base;
+        avcheck(avcodec_parameters_from_context(out_audio->codecpar, audio_enc.get()), "Copy reel audio encoder parameters");
+        out_audio->time_base = audio_enc->time_base;
     }
     avcheck(avio_open(&output.format->pb, out_file.c_str(), AVIO_FLAG_WRITE), "Open reel output file");
     AVDictionary* options = nullptr;
@@ -842,6 +837,35 @@ void reel(const wchar_t* const* source_paths, const double* starts, const double
     Frame converted;
     Sws sws;
     int64_t offset_us = 0, last_pts = AV_NOPTS_VALUE;
+    constexpr int audio_rate = 48000;
+    std::vector<float> pending[2]; // Mixed samples not yet in an AAC frame, left and right.
+    int64_t audio_written = 0;     // Samples already sent to the AAC encoder.
+    auto encode_audio = [&](bool flush) {
+        int size = audio_enc->frame_size > 0 ? audio_enc->frame_size : 1024;
+        while (pending[0].size() >= static_cast<size_t>(size) || (flush && !pending[0].empty())) {
+            int n = std::min<int>(size, static_cast<int>(pending[0].size()));
+            auto frame = make_frame();
+            frame->nb_samples = size; frame->format = audio_enc->sample_fmt; frame->sample_rate = audio_rate;
+            avcheck(av_channel_layout_copy(&frame->ch_layout, &audio_enc->ch_layout), "Copy reel audio layout");
+            avcheck(av_frame_get_buffer(frame.get(), 0), "Allocate reel audio frame");
+            for (int c = 0; c < 2; ++c) {
+                auto* out = reinterpret_cast<float*>(frame->data[c]);
+                std::copy_n(pending[c].begin(), n, out);
+                std::fill(out + n, out + size, 0.f); // The last frame is padded with silence.
+                pending[c].erase(pending[c].begin(), pending[c].begin() + n);
+            }
+            frame->pts = audio_written;
+            audio_written += size;
+            avcheck(avcodec_send_frame(audio_enc.get(), frame.get()), "Send samples to reel audio encoder");
+            auto out = make_packet();
+            while (avcodec_receive_packet(audio_enc.get(), out.get()) == 0) {
+                out->stream_index = out_audio->index;
+                av_packet_rescale_ts(out.get(), audio_enc->time_base, out_audio->time_base);
+                write_monotonic(output.format, out.get(), last_dts, "Write reel audio packet");
+                av_packet_unref(out.get());
+            }
+        }
+    };
     int frames = 0;
     auto drain = [&] {
         while (avcodec_receive_packet(enc.get(), encoded.get()) == 0) {
@@ -867,19 +891,46 @@ void reel(const wchar_t* const* source_paths, const double* starts, const double
             "Seek clip for the reel");
         int64_t frame_us = vst->avg_frame_rate.num > 0 ? av_rescale_q(1, av_inv_q(vst->avg_frame_rate), microseconds) : 16'667;
         int64_t origin_us = AV_NOPTS_VALUE, segment_end_us = 0;
-        bool video_done = false, audio_done = input.audio < 0;
-        struct Held { Packet packet; int64_t pts_us, dts_us; };
-        std::vector<Held> held; // Audio read before the first kept frame fixes the segment's origin.
-        auto emit_audio = [&](AVPacket* pkt, int64_t pts_us, int64_t dts_us) {
-            AVStream* in_st = input.format->streams[input.audio];
-            int64_t duration_us = pkt->duration > 0 ? av_rescale_q(pkt->duration, in_st->time_base, microseconds) : 0;
-            segment_end_us = std::max(segment_end_us, pts_us - origin_us + duration_us);
-            pkt->pts = av_rescale_q(offset_us + pts_us - origin_us, microseconds, out_audio->time_base);
-            pkt->dts = av_rescale_q(offset_us + std::max(dts_us, origin_us) - origin_us, microseconds, out_audio->time_base);
-            pkt->duration = av_rescale_q(duration_us, microseconds, out_audio->time_base);
-            pkt->pos = -1;
-            pkt->stream_index = out_audio->index;
-            write_monotonic(output.format, pkt, last_dts, "Write reel audio packet");
+        bool video_done = false;
+        // Decoded sound of every track, mixed once the segment's first frame (its origin) is known.
+        struct Sound { int64_t pts_us; std::vector<float> left, right; };
+        std::vector<Sound> sound;
+        std::vector<Codec> audio_dec;
+        std::vector<bool> audio_done;
+        struct SwrFree { void operator()(SwrContext* p) const { swr_free(&p); } };
+        std::vector<std::unique_ptr<SwrContext, SwrFree>> resample; // Any rate, layout or sample format to 48 kHz stereo float.
+        for (int index : input.audio) {
+            AVStream* ast = input.format->streams[index];
+            const AVCodec* adec = avcodec_find_decoder(ast->codecpar->codec_id);
+            if (!adec) throw std::runtime_error("Clip " + std::to_string(n + 1) + " uses an audio codec this build cannot decode.");
+            Codec ctx(avcodec_alloc_context3(adec));
+            if (!ctx) throw std::bad_alloc();
+            avcheck(avcodec_parameters_to_context(ctx.get(), ast->codecpar), "Configure reel audio decoder");
+            avcheck(avcodec_open2(ctx.get(), adec, nullptr), "Open reel audio decoder");
+            SwrContext* swr = nullptr;
+            AVChannelLayout stereo = AV_CHANNEL_LAYOUT_STEREO;
+            avcheck(swr_alloc_set_opts2(&swr, &stereo, AV_SAMPLE_FMT_FLTP, audio_rate, &ctx->ch_layout, ctx->sample_fmt, ctx->sample_rate, 0, nullptr),
+                "Configure reel audio resampler");
+            resample.emplace_back(swr);
+            avcheck(swr_init(swr), "Initialize reel audio resampler");
+            audio_dec.push_back(std::move(ctx));
+            audio_done.push_back(false);
+        }
+        auto take_sound = [&](size_t track) {
+            auto* ctx = audio_dec[track].get();
+            AVStream* ast = input.format->streams[input.audio[track]];
+            while (avcodec_receive_frame(ctx, decoded.get()) == 0) {
+                int64_t ts = decoded->best_effort_timestamp != AV_NOPTS_VALUE ? decoded->best_effort_timestamp : decoded->pts;
+                if (ts != AV_NOPTS_VALUE) {
+                    auto* swr = resample[track].get();
+                    int capacity = swr_get_out_samples(swr, decoded->nb_samples);
+                    Sound piece{av_rescale_q(ts, ast->time_base, microseconds), std::vector<float>(std::max(capacity, 0)), std::vector<float>(std::max(capacity, 0))};
+                    uint8_t* out[2] = {reinterpret_cast<uint8_t*>(piece.left.data()), reinterpret_cast<uint8_t*>(piece.right.data())};
+                    int got = swr_convert(swr, out, capacity, const_cast<const uint8_t**>(decoded->extended_data), decoded->nb_samples);
+                    if (got > 0 && piece.pts_us <= input.end_us) { piece.left.resize(got); piece.right.resize(got); sound.push_back(std::move(piece)); }
+                }
+                av_frame_unref(decoded.get());
+            }
         };
         // Takes the centre of the picture in the reel's shape, scales it to the reel size and encodes it.
         auto encode = [&](AVFrame* frame) {
@@ -888,11 +939,7 @@ void reel(const wchar_t* const* source_paths, const double* starts, const double
             int64_t pts_us = av_rescale_q(ts, vst->time_base, microseconds);
             if (pts_us < input.start_us) return; // Frames before the cut are decoded only to reach it.
             if (pts_us > input.end_us) { video_done = true; return; }
-            if (origin_us == AV_NOPTS_VALUE) {
-                origin_us = pts_us;
-                for (auto& h : held) if (h.pts_us >= origin_us && h.pts_us <= input.end_us) emit_audio(h.packet.get(), h.pts_us, h.dts_us);
-                held.clear();
-            }
+            if (origin_us == AV_NOPTS_VALUE) origin_us = pts_us;
             apply_crop(frame, input.crop);
             int w = frame->width, h = frame->height, band_w = w, band_h = h;
             if (static_cast<int64_t>(w) * height > static_cast<int64_t>(h) * width) band_w = std::max(2, static_cast<int>(static_cast<int64_t>(h) * width / height) & ~1);
@@ -926,20 +973,17 @@ void reel(const wchar_t* const* source_paths, const double* starts, const double
                 progress_cb(user, std::clamp(static_cast<double>(offset_us + rel_us) / static_cast<double>(total_us), 0.0, 0.99)) != 0)
                 throw std::runtime_error("Reel cancelled by the user.");
         };
-        while (!(video_done && audio_done) && av_read_frame(input.format, packet.get()) >= 0) {
+        auto all_sound_done = [&] { return std::all_of(audio_done.begin(), audio_done.end(), [](bool d) { return d; }); };
+        while (!(video_done && all_sound_done()) && av_read_frame(input.format, packet.get()) >= 0) {
             int in_idx = packet->stream_index;
-            if (in_idx == input.audio && !audio_done) {
+            auto track = std::find(input.audio.begin(), input.audio.end(), in_idx);
+            if (track != input.audio.end()) {
+                size_t t = static_cast<size_t>(track - input.audio.begin());
                 AVStream* in_st = input.format->streams[in_idx];
                 int64_t pts = packet->pts != AV_NOPTS_VALUE ? packet->pts : packet->dts;
-                int64_t dts = packet->dts != AV_NOPTS_VALUE ? packet->dts : packet->pts;
-                if (pts != AV_NOPTS_VALUE) {
-                    int64_t pts_us = av_rescale_q(pts, in_st->time_base, microseconds), dts_us = av_rescale_q(dts, in_st->time_base, microseconds);
-                    if (pts_us > input.end_us) audio_done = true;
-                    else if (origin_us == AV_NOPTS_VALUE) {
-                        Held h{make_packet(), pts_us, dts_us};
-                        av_packet_move_ref(h.packet.get(), packet.get());
-                        held.push_back(std::move(h));
-                    } else if (pts_us >= origin_us) emit_audio(packet.get(), pts_us, dts_us);
+                if (!audio_done[t] && pts != AV_NOPTS_VALUE) {
+                    if (av_rescale_q(pts, in_st->time_base, microseconds) > input.end_us) audio_done[t] = true;
+                    else if (avcodec_send_packet(audio_dec[t].get(), packet.get()) >= 0) take_sound(t);
                 }
             } else if (in_idx == input.video && !video_done) {
                 if (avcodec_send_packet(dec.get(), packet.get()) >= 0)
@@ -953,10 +997,44 @@ void reel(const wchar_t* const* source_paths, const double* starts, const double
         }
         if (origin_us == AV_NOPTS_VALUE) throw std::runtime_error("Segment " + std::to_string(n + 1) + " has no picture in its time range.");
         if (used_starts) used_starts[n] = static_cast<double>(origin_us - input.file_start) / 1'000'000.0;
+        if (out_audio) {
+            // Mix every track's samples from the segment's first frame to its last, then queue them at the place in
+            // the reel where this segment's picture starts, so sound stays in step with the picture.
+            for (size_t t = 0; t < audio_dec.size(); ++t) { avcodec_send_packet(audio_dec[t].get(), nullptr); take_sound(t); }
+            size_t length = static_cast<size_t>(segment_end_us * audio_rate / 1'000'000);
+            std::vector<float> mix[2] = {std::vector<float>(length, 0.f), std::vector<float>(length, 0.f)};
+            for (const auto& piece : sound) {
+                int64_t at = (piece.pts_us - origin_us) * audio_rate / 1'000'000;
+                for (size_t k = 0; k < piece.left.size(); ++k) {
+                    int64_t slot = at + static_cast<int64_t>(k);
+                    if (slot < 0 || slot >= static_cast<int64_t>(length)) continue;
+                    mix[0][slot] += piece.left[k]; mix[1][slot] += piece.right[k];
+                }
+            }
+            int64_t target = offset_us * audio_rate / 1'000'000;
+            int64_t queued = audio_written + static_cast<int64_t>(pending[0].size());
+            size_t skip = queued > target ? static_cast<size_t>(std::min<int64_t>(queued - target, static_cast<int64_t>(length))) : 0;
+            for (int c = 0; c < 2; ++c) {
+                if (queued < target) pending[c].insert(pending[c].end(), static_cast<size_t>(target - queued), 0.f);
+                for (size_t k = skip; k < length; ++k) pending[c].push_back(std::clamp(mix[c][k], -1.f, 1.f));
+            }
+            encode_audio(false);
+        }
         offset_us += segment_end_us;
     }
     avcheck(avcodec_send_frame(enc.get(), nullptr), "Flush reel encoder");
     drain();
+    if (out_audio) {
+        encode_audio(true);
+        avcodec_send_frame(audio_enc.get(), nullptr);
+        auto out = make_packet();
+        while (avcodec_receive_packet(audio_enc.get(), out.get()) == 0) {
+            out->stream_index = out_audio->index;
+            av_packet_rescale_ts(out.get(), audio_enc->time_base, out_audio->time_base);
+            write_monotonic(output.format, out.get(), last_dts, "Write reel audio packet");
+            av_packet_unref(out.get());
+        }
+    }
     avcheck(av_write_trailer(output.format), "Finalize reel MP4 trailer");
     avcheck(avio_closep(&output.format->pb), "Flush reel output file");
     output.committed = true;

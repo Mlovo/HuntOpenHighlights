@@ -140,6 +140,9 @@ struct Endpoint {
     }
 };
 
+} // namespace
+
+// AAC, stereo, 48 kHz, 192 kbit/s: the format Studio records, also used to re-encode the sound of a 9:16 reel.
 Codec audio_encoder() {
     auto* implementation = avcodec_find_encoder(AV_CODEC_ID_AAC);
     if (!implementation) throw std::runtime_error("AAC encoder missing from native runtime.");
@@ -151,7 +154,6 @@ Codec audio_encoder() {
     codec->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
     avcheck(avcodec_open2(codec.get(), implementation, nullptr), "Open AAC encoder");
     return codec;
-}
 }
 
 struct AudioCapture::Impl {

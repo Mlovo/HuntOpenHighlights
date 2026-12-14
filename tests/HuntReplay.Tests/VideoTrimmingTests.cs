@@ -393,6 +393,17 @@ public static partial class Program
                 True(NativeTrimInterop.hr_reel([a], [0], [3], 1, target, 8, 8, null, null, IntPtr.Zero) < 0);
             }));
 
+            Test("native reel mixes a separately recorded microphone into one sound track", () => InTemp(dir =>
+            {
+                // Game sound and microphone as two tracks, the way Studio records with separate tracks on.
+                string dual = GenerateDualAudioClip(dir, "dual.mp4", 3.0), plain = GenerateSampleClip(dir, "plain.mp4", 3.0);
+                string target = Path.Combine(dir, "reel.mp4");
+                Equal(0, NativeTrimInterop.hr_reel([dual, plain], [0, 0], [3, 3], 2, target, 180, 320, null, null, IntPtr.Zero));
+                var probe = ProbeMedia(target);
+                Equal(1, probe.AudioStreams.Count); Equal("aac", probe.AudioStreams[0]);
+                True(probe.Duration >= 5.5 && probe.Duration <= 6.5);
+            }));
+
             Test("native trim source file is immutable across trims", () => InTemp(dir =>
             {
                 string source = GenerateSampleClip(dir, "immutable.mp4", 5.0, hasAudio: true);
