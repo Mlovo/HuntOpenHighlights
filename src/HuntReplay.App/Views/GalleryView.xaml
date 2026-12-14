@@ -642,6 +642,26 @@
     <!-- Selection bar: what is ticked, and what can be done with it. Clicks on cards only change the player. -->
     <Border Grid.Row="2" Margin="0,14,0,0" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="10" Padding="10,8" MinHeight="56" Visibility="{Binding HasClips, Converter={StaticResource BoolVisibility}}">
       <Grid>
+      <!-- A merge or 9:16 job: what is being made, how far it got and a way out. Replaces the selection hint meanwhile. -->
+      <Grid Margin="6,2" Visibility="{Binding IsJoining, Converter={StaticResource BoolVisibility}}">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto" MinWidth="240"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <Border Width="34" Height="34" CornerRadius="8" Background="{DynamicResource AccentDark}" VerticalAlignment="Center" Margin="0,0,12,0">
+          <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="{DynamicResource Accent}" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Text" Value="&#xE714;"/><Style.Triggers><DataTrigger Binding="{Binding JoinVertical}" Value="True"><Setter Property="Text" Value="&#xE8EA;"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+          </TextBlock>
+        </Border>
+        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
+          <TextBlock Text="{Binding JoinTitle}" FontSize="13" FontWeight="SemiBold"/>
+          <TextBlock Text="{Binding JoinDetail}" FontSize="11" Foreground="{DynamicResource Muted}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+        </StackPanel>
+        <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,16,0">
+          <ProgressBar Height="6" Minimum="0" Maximum="100" Value="{Binding JoinProgress, Mode=OneWay}"/>
+          <TextBlock Text="{Binding JoinRemaining}" FontSize="11" Foreground="{DynamicResource Muted}" Margin="0,5,0,0" HorizontalAlignment="Right"/>
+        </StackPanel>
+        <TextBlock Grid.Column="3" Text="{Binding JoinProgress, StringFormat={}{0:0}%}" FontFamily="Consolas" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" MinWidth="46" TextAlignment="Right" Margin="0,0,14,0"/>
+        <Button Grid.Column="4" Content="{Binding Loc[Common.Cancel]}" Command="{Binding CancelJoinCommand}" Padding="14,6" MinHeight="32" VerticalAlignment="Center"/>
+      </Grid>
+      <Grid Visibility="{Binding IsJoining, Converter={StaticResource BoolVisibility}, ConverterParameter=Invert}">
         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
         <TextBlock Text="{Binding Loc[Gallery.MultiSelectHint]}" Style="{DynamicResource MutedText}" VerticalAlignment="Center" Margin="6,0,16,0" TextWrapping="NoWrap" Visibility="{Binding HasSelection, Converter={StaticResource BoolVisibility}, ConverterParameter=Invert}"/>
         <StackPanel Orientation="Horizontal" Visibility="{Binding HasSelection, Converter={StaticResource BoolVisibility}}">
@@ -664,6 +684,7 @@
           <TextBlock Text="{Binding Loc[Gallery.HintAdd]}" Foreground="{DynamicResource Muted}" FontSize="11" VerticalAlignment="Center"/>
           <Border Style="{StaticResource KeyCap}" Margin="6,0,4,0"><TextBlock Style="{StaticResource KeyCapText}"><Run Text="Ctrl + "/><Run Text="{Binding Loc[Gallery.KeyClick], Mode=OneWay}"/></TextBlock></Border>
         </StackPanel>
+      </Grid>
       </Grid>
     </Border>
   </Grid>

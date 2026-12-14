@@ -311,6 +311,17 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
     public IRelayCommand ReelGroupCommand { get; }
     public IRelayCommand CopyClipCommand { get; }
     private bool joining;
+    private CancellationTokenSource? joinCancel;
+    // The merge or 9:16 job under way, for the progress card in the gallery.
+    public bool IsJoining => joining;
+    public string JoinTitle { get; private set; } = "";
+    public string JoinDetail { get; private set; } = "";
+    public bool JoinVertical { get; private set; }
+    private double joinProgress;
+    public double JoinProgress { get => joinProgress; private set => SetProperty(ref joinProgress, value); }
+    private string joinRemaining = "";
+    public string JoinRemaining { get => joinRemaining; private set => SetProperty(ref joinRemaining, value); }
+    public IRelayCommand CancelJoinCommand { get; }
     public IRelayCommand DiagnoseCommand { get; }
     public IRelayCommand SaveReportCommand { get; }
     public IRelayCommand InstallCommand { get; }
@@ -456,8 +467,9 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
         InstallCommand = Async(InstallAsync, () => !Busy);
         UninstallCommand = Async(UninstallAsync, () => !Busy);
         OpenLogsCommand = new RelayCommand(() => Safe(() => DesktopIntegration.OpenFolder(log.DirectoryPath)));
-        ConcatGroupCommand = new RelayCommand<object?>(async header => { try { await ConcatGroupAsync(header as ClipGroupHeader, vertical: false); } catch (Exception ex) { Error(ex); } });
-        ReelGroupCommand = new RelayCommand<object?>(async header => { try { await ConcatGroupAsync(header as ClipGroupHeader, vertical: true); } catch (Exception ex) { Error(ex); } });
+        ConcatGroupCommand = new RelayCommand<object?>(async header => { try { await ConcatGroupAsync(header as ClipGroupHeader, vertical: false); } catch (Exception ex) { Error(ex); } }, _ => !joining);
+        ReelGroupCommand = new RelayCommand<object?>(async header => { try { await ConcatGroupAsync(header as ClipGroupHeader, vertical: true); } catch (Exception ex) { Error(ex); } }, _ => !joining);
+        CancelJoinCommand = new RelayCommand(() => joinCancel?.Cancel());
         SelectRecentCommand = new RelayCommand<object?>(value => { if (value is ClipViewModel clip) { Page = "Gallery"; PreviewClip = clip; } });
         CheckUpdateCommand = Async(CheckUpdateManualAsync);
         InstallUpdateCommand = new RelayCommand(() => { if (updateDownload is { } download) download.Cancel(); else _ = InstallUpdateAsync(); });
@@ -796,21 +808,32 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
             .OrderBy(c => c.Clip.Metadata.CreatedAt).ToArray();
         int least = vertical ? 1 : 2;
         if (clips.Length < least) { Message = Loc["Concat.TooFew"]; return; }
-        joining = true;
+        // Only the moments around each event go in, so a long match does not become minutes of walking.
+        var pieces = clips.SelectMany(c => ClipJoin.Segments(c.Clip.FullPath, c.Clip.Metadata).Select(s => (Clip: c, Segment: s))).ToArray();
+        if (pieces.Length < least) { Message = Loc["Concat.TooFew"]; return; }
+        var segments = pieces.Select(p => p.Segment).ToArray();
+        using var cancel = new CancellationTokenSource();
+        var started = Stopwatch.StartNew();
+        SetJoining(true, vertical, segments);
+        joinCancel = cancel;
         try
         {
             var library = Library();
             var target = library.NewPath(recorder.Settings.Storage.FileNameTemplate, vertical ? "MONTAGE_9x16" : "MONTAGE", DateTimeOffset.Now);
-            var progressKey = vertical ? "Reel.Progress" : "Concat.Progress";
-            Message = Loc.Format(progressKey, 0);
-            var progress = new Progress<double>(p => Message = Loc.Format(progressKey, (int)Math.Round(p * 100)));
-            // Only the moments around each event go in, so a long match does not become minutes of walking.
-            var pieces = clips.SelectMany(c => ClipJoin.Segments(c.Clip.FullPath, c.Clip.Metadata).Select(s => (Clip: c, Segment: s))).ToArray();
-            if (pieces.Length < least) { Message = Loc["Concat.TooFew"]; return; }
-            var segments = pieces.Select(p => p.Segment).ToArray();
-            var used = vertical
-                ? await VideoTrimmingService.Instance.ReelAsync(segments, target, 1080, 1920, progress)
-                : await VideoTrimmingService.Instance.ConcatAsync(segments, target, progress);
+            var progress = new Progress<double>(p =>
+            {
+                JoinProgress = p * 100;
+                // The estimate settles after the first few percent; before that it would jump around.
+                JoinRemaining = p is > 0.05 and < 1 ? Loc.Format("Join.Remaining", Math.Max(1, (int)Math.Ceiling(started.Elapsed.TotalSeconds * (1 - p) / p))) : "";
+            });
+            double[] used;
+            try
+            {
+                used = vertical
+                    ? await VideoTrimmingService.Instance.ReelAsync(segments, target, 1080, 1920, progress, cancel.Token)
+                    : await VideoTrimmingService.Instance.ConcatAsync(segments, target, progress, cancel.Token);
+            }
+            catch (OperationCanceledException) { Message = Loc["Join.Cancelled"]; return; }
             // A segment starts where the engine began it, so each event keeps its place: offset in the edit plus its time past that start.
             double offset = 0;
             var markers = new List<EventMarker>();
@@ -834,7 +857,7 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
             PreviewClip = Clips.FirstOrDefault(c => c.Clip.Metadata.Id == edit.Metadata.Id) ?? PreviewClip;
             Message = Loc.Format("Concat.Saved", clips.Length, Path.GetFileName(target));
         }
-        finally { joining = false; }
+        finally { joinCancel = null; SetJoining(false, vertical, segments); }
     }
 
     /// <summary>Puts the MP4 on the clipboard as a file, so Ctrl+V attaches it in Discord or Telegram or copies it into a folder.</summary>
@@ -843,6 +866,18 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
         if (!File.Exists(clip.Clip.FullPath)) throw new FileNotFoundException(Loc["Trim.SourceMissing"], clip.Clip.FullPath);
         Clipboard.SetFileDropList([clip.Clip.FullPath]);
         Message = Loc.Format("Share.Copied", clip.FileName);
+    }
+
+    private void SetJoining(bool value, bool vertical, IReadOnlyList<JoinSegment> segments)
+    {
+        joining = value;
+        JoinVertical = vertical;
+        JoinTitle = Loc[vertical ? "Join.TitleReel" : "Join.TitleMerge"];
+        double seconds = segments.Sum(s => s.End - s.Start);
+        JoinDetail = Loc.Format(vertical ? "Join.DetailReel" : "Join.DetailMerge", segments.Count, TimeSpan.FromSeconds(seconds).ToString(@"m\:ss"));
+        JoinProgress = 0; JoinRemaining = "";
+        foreach (var name in new[] { nameof(IsJoining), nameof(JoinTitle), nameof(JoinDetail), nameof(JoinVertical) }) OnPropertyChanged(name);
+        NotifyCommands(ConcatGroupCommand, ReelGroupCommand);
     }
 
     private void RenameClip(ClipViewModel clip)
