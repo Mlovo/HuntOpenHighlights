@@ -60,23 +60,48 @@ internal sealed class ClipViewModel : ObservableObject
     public string Title => HasGeneratedName ? Date : Path.GetFileNameWithoutExtension(FileName);
     // Only a name the user gave the clip is worth a line on the list card; generated names repeat the date.
     public string? CustomName => HasGeneratedName ? null : Path.GetFileNameWithoutExtension(FileName);
-    public ImageSource? Thumbnail { get; }
+    private ImageSource? thumbnail;
+    private bool thumbnailRequested;
+    // Decoded on first binding, off the UI thread: a library of thousands of clips pays only for the cards on screen.
+    public ImageSource? Thumbnail
+    {
+        get
+        {
+            if (!thumbnailRequested) { thumbnailRequested = true; _ = LoadThumbnailAsync(); }
+            return thumbnail;
+        }
+    }
+    /// <summary>The decoded image if there is one yet; never starts a decode.</summary>
+    public ImageSource? LoadedThumbnail => thumbnail;
     // A thumbnail file is written once per clip Id, so one decoded by an earlier library refresh is reused as is.
     public ClipViewModel(LibraryClip clip, ImageSource? decoded = null)
     {
         this.clip = clip;
-        Thumbnail = decoded;
-        if (decoded is not null) return;
+        thumbnail = decoded;
+        thumbnailRequested = decoded is not null;
+    }
+
+    private async Task LoadThumbnailAsync()
+    {
+        var path = clip.ThumbnailPath;
+        var image = await Task.Run(() => Decode(path));
+        if (image is null) return;
+        thumbnail = image;
+        OnPropertyChanged(nameof(Thumbnail));
+    }
+
+    private static ImageSource? Decode(string path)
+    {
         try
         {
-            if (!File.Exists(clip.ThumbnailPath)) return;
+            if (!File.Exists(path)) return null;
             var image = new BitmapImage();
             image.BeginInit(); image.CacheOption = BitmapCacheOption.OnLoad;
             // Gallery tiles are 240-500 px wide; 640 px decodes kept ~0.9 MB per clip in memory.
-            image.DecodePixelWidth = 400; image.UriSource = new Uri(clip.ThumbnailPath); image.EndInit(); image.Freeze();
-            Thumbnail = image;
+            image.DecodePixelWidth = 400; image.UriSource = new Uri(path); image.EndInit(); image.Freeze();
+            return image;
         }
-        catch (Exception ex) when (ex is IOException or NotSupportedException or System.Runtime.InteropServices.COMException) { }
+        catch (Exception ex) when (ex is IOException or NotSupportedException or System.Runtime.InteropServices.COMException) { return null; }
     }
 }
 
