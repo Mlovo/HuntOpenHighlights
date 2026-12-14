@@ -306,6 +306,8 @@
   "Gallery.SessionHeader": "Session · {0} · matches: {1}",
   "Gallery.SessionHeaderNoMatches": "Session · {0}",
   "Gallery.MatchHeader": "Match {0} · {1}",
+  "Gallery.FragmentsHeader": "Fragments · {0}",
+  "Gallery.FragmentsMatchHeader": "Cut in the player",
   "Gallery.ManualHeader": "Manual saves · {0}",
   "Gallery.GroupClips": "clips:",
   "Gallery.NoMatches": "No clips match",

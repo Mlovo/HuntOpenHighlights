@@ -30,7 +30,7 @@ public partial class GalleryView : UserControl
     private WriteableBitmap? bitmap;
     private bool playing, dragging, updating;
     private double naturalDuration;
-    private string? currentPath;    private int videoWidth, videoHeight;
+    private string? currentPath;    private Guid? currentClipId;    private int videoWidth, videoHeight;
     private double currentVolume = 1.0;
     private double lastNonZeroVolume = 1.0;
 
@@ -142,6 +142,7 @@ public partial class GalleryView : UserControl
         timer.Stop();
         playing = false;
         currentPath = null;
+        currentClipId = null;
         currentMarkers = [];
         MarkerLayer.Children.Clear();
         previewCache.Clear();
@@ -259,6 +260,7 @@ public partial class GalleryView : UserControl
         Close();
         if (!IsVisible || clip is null) return;
         currentPath = clip.Clip.FullPath;
+        currentClipId = clip.Clip.Metadata.Id;
         currentMarkers = clip.Clip.Metadata.Markers;
         LoadVideo(currentPath);
     }
@@ -1295,6 +1297,7 @@ public partial class GalleryView : UserControl
                 {
                     FileName = Path.GetFileName(exportedFile),
                     EventTag = "TRIMMED",
+                    SourceId = currentClipId, // The gallery files the fragment with the match of its source.
                     Events = ["TRIMMED"],
                     GroupId = "",
                     CreatedAt = DateTimeOffset.Now,

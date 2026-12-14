@@ -9,6 +9,8 @@ public sealed class ClipGroup
     public DateTimeOffset End { get; internal set; }
     /// <summary>Matches in a session; unused on a match.</summary>
     public int Matches { get; internal set; }
+    /// <summary>The run of fragments whose source clip is unknown or gone; it belongs to no session.</summary>
+    public bool Fragments { get; internal set; }
 }
 
 public sealed record ClipPlacement(ClipGroup Session, ClipGroup Match);
@@ -19,20 +21,25 @@ public sealed record ClipPlacement(ClipGroup Session, ClipGroup Match);
 /// there rather than at its first clip; older clips fall back to the SDK group id, time gaps and the first clip.
 /// A group ends with its last clip: Studio learns that a match closed only after its clips are saved.
 /// Manual saves join whatever session and match they were made in.
+/// Fragments cut in the player never move a group's times: one goes with its source clip, the rest share one run.
 /// </summary>
 public static class ClipGrouping
 {
     public static readonly TimeSpan SessionGap = TimeSpan.FromMinutes(30);
     public static readonly TimeSpan LegacyMatchGap = TimeSpan.FromMinutes(20);
 
+    /// <summary>A fragment saved from the player: a copy of a moment already in its source clip.</summary>
+    public static bool IsDerived(ClipMetadata clip) => clip.EventTag == "TRIMMED";
+
     public static IReadOnlyDictionary<Guid, ClipPlacement> Build(IEnumerable<ClipMetadata> clips)
     {
+        var all = clips as IReadOnlyCollection<ClipMetadata> ?? clips.ToList();
         var result = new Dictionary<Guid, ClipPlacement>();
         ClipGroup? session = null, match = null;
         string? sessionKey = null, matchKey = null;
         int sessions = 0;
         DateTimeOffset lastEnd = default;
-        foreach (var clip in clips.OrderBy(StartOf).ThenBy(c => c.CreatedAt))
+        foreach (var clip in all.Where(c => !IsDerived(c)).OrderBy(StartOf).ThenBy(c => c.CreatedAt))
         {
             var start = StartOf(clip);
             var end = clip.CreatedAt;
@@ -66,6 +73,20 @@ public static class ClipGrouping
             if (end > session.End) session.End = end;
             if (end > lastEnd) lastEnd = end;
             result[clip.Id] = new(session, match);
+        }
+        ClipPlacement? loose = null;
+        // Oldest first, so a fragment of a fragment finds its source already placed.
+        foreach (var clip in all.Where(IsDerived).OrderBy(c => c.CreatedAt))
+        {
+            if (clip.SourceId is { } source && result.TryGetValue(source, out var place)) { result[clip.Id] = place; continue; }
+            var (start, end) = (StartOf(clip), clip.CreatedAt);
+            loose ??= new(new ClipGroup { Fragments = true, Start = start, End = end }, new ClipGroup { Fragments = true, Start = start, End = end });
+            foreach (var group in new[] { loose.Session, loose.Match })
+            {
+                if (start < group.Start) group.Start = start;
+                if (end > group.End) group.End = end;
+            }
+            result[clip.Id] = loose;
         }
         return result;
     }

@@ -116,6 +116,17 @@ public static partial class Program
             Equal(t0.AddMinutes(145),s.Session.End); // The fragment cut later does not stretch the session.
             True(SessionStats.Latest(new[]{trimmed}) is null);
         });
+        Test("fragments join their source clip's match without moving its times", () => {
+            var t0=new DateTimeOffset(2026,12,5,19,0,0,TimeSpan.Zero);
+            var kill=new ClipMetadata{FileName="k.mp4",EventTag="HUNTER_KILLED",SessionId="s1:1",GroupId="g",CreatedAt=t0,DurationSeconds=30};
+            var cut=new ClipMetadata{FileName="c.mp4",EventTag="TRIMMED",SourceId=kill.Id,CreatedAt=t0.AddMinutes(90),DurationSeconds=10};
+            var cutOfCut=new ClipMetadata{FileName="cc.mp4",EventTag="TRIMMED",SourceId=cut.Id,CreatedAt=t0.AddMinutes(95),DurationSeconds=5};
+            var orphan=new ClipMetadata{FileName="o.mp4",EventTag="TRIMMED",CreatedAt=t0.AddMinutes(120),DurationSeconds=10};
+            var g=ClipGrouping.Build(new[]{orphan,cutOfCut,cut,kill});
+            True(g[cut.Id]==g[kill.Id]); True(g[cutOfCut.Id]==g[kill.Id]);
+            Equal(t0,g[kill.Id].Match.End); Equal(1,g[kill.Id].Session.Matches);
+            True(g[orphan.Id].Session.Fragments); False(g[kill.Id].Session.Fragments);
+        });
         Test("manual saves alone form an unnumbered run", () => { var t0=DateTimeOffset.Now; var m=new ClipMetadata{FileName="m.mp4",EventTag="MANUAL",SessionId="manual",GroupId="manual",CreatedAt=t0,DurationSeconds=60}; var g=ClipGrouping.Build(new[]{m}); Equal(0,g[m.Id].Match.Number); Equal(0,g[m.Id].Session.Matches); });
         Test("kills 12 seconds apart form one clip", () => { var p=new HighlightPlanner(new()); var a=p.Register(Event("a",100))!; var b=p.Register(Event("b",112))!; Equal(a.Id,b.Id); Equal("MULTI_KILL_x2",b.EventTag); Equal(80_000_000L,b.StartUs); Equal(119_000_000L,b.EndUs); Equal(127_000_000L,b.ReadyAtUs); });
         Test("exact 15-second boundary merges", () => { var p=new HighlightPlanner(new()); var a=p.Register(Event("a",100))!; Equal(a.Id,p.Register(Event("b",115))!.Id); });

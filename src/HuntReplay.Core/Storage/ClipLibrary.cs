@@ -27,6 +27,8 @@ public sealed record ClipMetadata
     /// <summary>When the game connected and when it opened this match; null for manual saves and before 0.2.3.</summary>
     public DateTimeOffset? SessionStartedAt { get; init; }
     public DateTimeOffset? MatchStartedAt { get; init; }
+    /// <summary>For a fragment saved from the player, the clip it was cut from; null otherwise and before 0.2.4.</summary>
+    public Guid? SourceId { get; init; }
 }
 
 public sealed record EventMarker(string Event, double Seconds);
