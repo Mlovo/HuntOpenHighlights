@@ -80,11 +80,24 @@ public partial class App : Application
             var libraryRoot = Path.Combine(root, "library");
             Directory.CreateDirectory(root);
             log = new StudioLog(root);
+            var uiFaults = new Queue<long>();
             DispatcherUnhandledException += (_, args) =>
             {
-                log.Write(args.Exception.ToString(), "ERROR");
-                MessageBox.Show(args.Exception.Message, "HuntReplay Studio", MessageBoxButton.OK, MessageBoxImage.Error);
                 args.Handled = true;
+                // Capture and export run off the UI thread: one faulty view must not end a match being recorded.
+                // Before the main window exists, or when faults keep coming, the UI is unusable and the app exits as before.
+                var now = Environment.TickCount64;
+                uiFaults.Enqueue(now);
+                while (uiFaults.Peek() < now - 60_000) uiFaults.Dequeue();
+                if (model is not null && !exiting && uiFaults.Count < 5)
+                {
+                    log.Write(args.Exception.ToString(), "WARN");
+                    model.Error(args.Exception);
+                    return;
+                }
+                log.Write(args.Exception.ToString(), "ERROR");
+                if (exiting) return;
+                MessageBox.Show(args.Exception.Message, "HuntReplay Studio", MessageBoxButton.OK, MessageBoxImage.Error);
                 _ = ExitAsync(1);
             };
             var store = new SettingsStore(Path.Combine(root, "config.json"));
