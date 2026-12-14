@@ -130,10 +130,31 @@ public sealed class VideoTrimmingService
     /// writes a temporary file, so the target appears only when the whole join succeeded.
     /// </summary>
     /// <returns>Where each segment really starts in its clip: the last keyframe at or before the requested start.</returns>
-    public async Task<double[]> ConcatAsync(IReadOnlyList<JoinSegment> segments, string targetPath,
+    public Task<double[]> ConcatAsync(IReadOnlyList<JoinSegment> segments, string targetPath,
         IProgress<double>? progress = null, CancellationToken cancellationToken = default)
     {
         if (segments.Count < 2) throw new ArgumentException(Text.Get("Concat.TooFew"), nameof(segments));
+        return JoinAsync(segments, targetPath, progress, cancellationToken,
+            (paths, starts, ends, temp, used, callback) => NativeMethods.hr_concat(paths, starts, ends, paths.Length, temp, used, callback, IntPtr.Zero));
+    }
+
+    /// <summary>
+    /// Like <see cref="ConcatAsync"/>, but re-encodes to a <paramref name="width"/> x <paramref name="height"/> H.264
+    /// video from the centre of each frame (1080 x 1920 for TikTok). Segments start at their exact frame.
+    /// </summary>
+    public Task<double[]> ReelAsync(IReadOnlyList<JoinSegment> segments, string targetPath, int width, int height,
+        IProgress<double>? progress = null, CancellationToken cancellationToken = default)
+    {
+        if (segments.Count < 1) throw new ArgumentException(Text.Get("Concat.TooFew"), nameof(segments));
+        return JoinAsync(segments, targetPath, progress, cancellationToken,
+            (paths, starts, ends, temp, used, callback) => NativeMethods.hr_reel(paths, starts, ends, paths.Length, temp, width, height, used, callback, IntPtr.Zero));
+    }
+
+    private delegate int NativeJoin(string[] paths, double[] starts, double[] ends, string temp, double[] used, NativeMethods.hr_trim_progress_callback callback);
+
+    private static async Task<double[]> JoinAsync(IReadOnlyList<JoinSegment> segments, string targetPath,
+        IProgress<double>? progress, CancellationToken cancellationToken, NativeJoin join)
+    {
         var sources = segments.Select(s => Path.GetFullPath(s.Path)).ToArray();
         foreach (var source in sources.Distinct(StringComparer.OrdinalIgnoreCase))
             if (!File.Exists(source)) throw new FileNotFoundException(Text.Get("Trim.SourceMissing"), source);
@@ -152,11 +173,7 @@ public sealed class VideoTrimmingService
             try
             {
                 int result;
-                try
-                {
-                    result = NativeMethods.hr_concat(sources, segments.Select(s => s.Start).ToArray(), segments.Select(s => s.End).ToArray(),
-                        sources.Length, temp, used, callback, IntPtr.Zero);
-                }
+                try { result = join(sources, segments.Select(s => s.Start).ToArray(), segments.Select(s => s.End).ToArray(), temp, used, callback); }
                 finally { GC.KeepAlive(callback); }
                 cancellationToken.ThrowIfCancellationRequested();
                 NativeMethods.Check(result);

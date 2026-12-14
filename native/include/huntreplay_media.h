@@ -93,3 +93,16 @@ HR_API int HR_CALL hr_concat(const wchar_t* const* source_paths,
                              double* used_starts,
                              hr_trim_progress_callback progress_cb,
                              void* user);
+// Like hr_concat, but re-encodes the video to H.264 at width x height (for example 1080 x 1920), taking the centre of
+// each frame in that shape. Segments start at their exact frame, and clips recorded with different video settings
+// can be mixed; the first audio track is copied and must match across clips.
+HR_API int HR_CALL hr_reel(const wchar_t* const* source_paths,
+                           const double* starts,
+                           const double* ends,
+                           int32_t count,
+                           const wchar_t* target_path,
+                           int32_t width,
+                           int32_t height,
+                           double* used_starts,
+                           hr_trim_progress_callback progress_cb,
+                           void* user);

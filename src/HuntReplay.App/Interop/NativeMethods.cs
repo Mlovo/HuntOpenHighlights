@@ -99,6 +99,19 @@ internal static class NativeMethods
         hr_trim_progress_callback? progress_cb,
         IntPtr user);
 
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    internal static extern int hr_reel(
+        [MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.LPWStr)] string[] source_paths,
+        double[] starts,
+        double[] ends,
+        int count,
+        string target_path,
+        int width,
+        int height,
+        [Out] double[]? used_starts,
+        hr_trim_progress_callback? progress_cb,
+        IntPtr user);
+
     internal static void Check(int result)
     {
         if (result < 0) throw new InvalidOperationException(Marshal.PtrToStringUni(hr_last_error()) ?? HuntReplay.Core.Localization.Text.Get("Native.GenericError"));

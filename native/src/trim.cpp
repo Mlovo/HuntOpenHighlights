@@ -9,10 +9,10 @@ struct SwsDelete {
 };
 using Sws = std::unique_ptr<SwsContext, SwsDelete>;
 
-// The H.264 encoder for a frame-accurate cut: the first GPU encoder that opens on this machine, so a trim does
-// not load the CPU, else libx264. Every candidate takes system-memory frames; no D3D11 device is needed.
-// Quality targets the source: about its bitrate, capped at 1.5x, with an IDR on the first frame.
-static Codec open_trim_encoder(const AVCodecContext* dec, const AVStream* source, int64_t container_bitrate, const Crop& crop) {
+// The H.264 encoder for a re-encoded cut: the first GPU encoder that opens on this machine, so it does not load the
+// CPU, else libx264. Every candidate takes system-memory frames; no D3D11 device is needed.
+// Quality targets the given bitrate, capped at 1.5x, with an IDR on the first frame.
+static Codec open_h264_encoder(const AVCodecContext* dec, const AVStream* source, int64_t bitrate, int width, int height) {
     struct Candidate { const char* name; AVPixelFormat format; std::vector<std::pair<const char*, const char*>> options; };
     const Candidate candidates[] = {
         {"h264_nvenc", AV_PIX_FMT_NV12, {{"preset", "p5"}, {"tune", "hq"}, {"rc", "vbr"}, {"forced-idr", "1"}}},
@@ -20,8 +20,6 @@ static Codec open_trim_encoder(const AVCodecContext* dec, const AVStream* source
         {"h264_qsv", AV_PIX_FMT_NV12, {{"preset", "medium"}, {"forced_idr", "1"}}},
         {"libx264", AV_PIX_FMT_YUV420P, {{"preset", "veryfast"}, {"crf", "20"}}},
     };
-    int64_t bitrate = source->codecpar->bit_rate > 0 ? source->codecpar->bit_rate
-        : container_bitrate > 0 ? container_bitrate : 6'000'000;
     AVRational fps = source->avg_frame_rate.num > 0 ? source->avg_frame_rate : source->r_frame_rate;
     if (fps.num <= 0 || fps.den <= 0) fps = AVRational{30, 1};
     std::string tried;
@@ -30,9 +28,8 @@ static Codec open_trim_encoder(const AVCodecContext* dec, const AVStream* source
         if (!encoder) continue;
         Codec enc(avcodec_alloc_context3(encoder));
         if (!enc) throw std::bad_alloc();
-        // The visible picture only: padding the source container crops away must not be re-encoded into the clip.
-        enc->width = cropped_width(crop, dec->width) & ~1;
-        enc->height = cropped_height(crop, dec->height) & ~1;
+        enc->width = width & ~1;
+        enc->height = height & ~1;
         enc->pix_fmt = candidate.format;
         enc->framerate = fps;
         // Source time base keeps variable-frame-rate capture timing intact.
@@ -59,7 +56,15 @@ static Codec open_trim_encoder(const AVCodecContext* dec, const AVStream* source
         }
         tried += std::string(tried.empty() ? "" : ", ") + candidate.name;
     }
-    throw std::runtime_error("No H.264 encoder could be opened for frame-accurate trimming (tried: " + tried + ").");
+    throw std::runtime_error("No H.264 encoder could be opened for re-encoding (tried: " + tried + ").");
+}
+
+// A frame-accurate trim keeps the source's picture and quality: its visible size (padding the container crops away is
+// not re-encoded into the clip) at about its bitrate.
+static Codec open_trim_encoder(const AVCodecContext* dec, const AVStream* source, int64_t container_bitrate, const Crop& crop) {
+    int64_t bitrate = source->codecpar->bit_rate > 0 ? source->codecpar->bit_rate
+        : container_bitrate > 0 ? container_bitrate : 6'000'000;
+    return open_h264_encoder(dec, source, bitrate, cropped_width(crop, dec->width), cropped_height(crop, dec->height));
 }
 
 // Keeps DTS strictly increasing per output stream and PTS >= DTS, then interleaves the packet.
@@ -747,6 +752,213 @@ void concat(const wchar_t* const* source_paths, const double* starts, const doub
     }
     avcheck(av_write_trailer(output.format), "Finalize concat MP4 trailer");
     avcheck(avio_closep(&output.format->pb), "Flush concat output file");
+    output.committed = true;
+    if (progress_cb) progress_cb(user, 1.0);
+}
+
+void reel(const wchar_t* const* source_paths, const double* starts, const double* ends, int32_t count,
+          const wchar_t* target_path, int32_t width, int32_t height, double* used_starts,
+          hr_trim_progress_callback progress_cb, void* user) {
+    struct Input {
+        AVFormatContext* format = nullptr;
+        int video = -1, audio = -1;
+        Crop crop;
+        int64_t file_start = 0, start_us = 0, end_us = 0;
+        ~Input() { if (format) avformat_close_input(&format); }
+    };
+    std::vector<std::unique_ptr<Input>> inputs;
+    int64_t total_us = 0;
+    for (int32_t i = 0; i < count; ++i) {
+        if (!source_paths[i] || source_paths[i][0] == L'\0') throw std::runtime_error("Missing reel source path.");
+        if (_wcsicmp(source_paths[i], target_path) == 0) throw std::runtime_error("Destination path cannot be one of the sources.");
+        if (!std::isfinite(starts[i]) || !std::isfinite(ends[i]) || starts[i] < 0 || ends[i] - starts[i] < 0.1)
+            throw std::runtime_error("Segment " + std::to_string(i + 1) + " has no valid time range.");
+        auto input = std::make_unique<Input>();
+        std::string file = utf8(source_paths[i]);
+        avcheck(avformat_open_input(&input->format, file.c_str(), nullptr, nullptr), "Open clip for the reel");
+        avcheck(avformat_find_stream_info(input->format, nullptr), "Read clip stream info for the reel");
+        input->video = av_find_best_stream(input->format, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
+        if (input->video < 0) throw std::runtime_error("Clip " + std::to_string(i + 1) + " has no video stream.");
+        for (unsigned s = 0; s < input->format->nb_streams && input->audio < 0; ++s)
+            if (input->format->streams[s]->codecpar->codec_type == AVMEDIA_TYPE_AUDIO) input->audio = static_cast<int>(s);
+        // Video is re-encoded, so any recording settings mix; audio is copied and has to match the first clip.
+        if (!inputs.empty()) {
+            const auto& first = *inputs.front();
+            bool same = (first.audio < 0) == (input->audio < 0) &&
+                (first.audio < 0 || same_stream(first.format->streams[first.audio]->codecpar, input->format->streams[input->audio]->codecpar));
+            if (!same) throw std::runtime_error("Clip " + std::to_string(i + 1) +
+                " was recorded with different audio settings; only clips with the same audio can be joined.");
+        }
+        input->crop = container_crop(input->format->streams[input->video]->codecpar);
+        input->file_start = input->format->start_time != AV_NOPTS_VALUE
+            ? av_rescale_q(input->format->start_time, AVRational{1, AV_TIME_BASE}, microseconds) : 0;
+        input->start_us = input->file_start + static_cast<int64_t>(starts[i] * 1'000'000.0);
+        input->end_us = input->file_start + static_cast<int64_t>(ends[i] * 1'000'000.0);
+        total_us += input->end_us - input->start_us;
+        inputs.push_back(std::move(input));
+    }
+
+    // The encoder takes its colour description and clock from the first clip.
+    const auto& first = *inputs.front();
+    AVStream* first_video = first.format->streams[first.video];
+    Codec first_params(avcodec_alloc_context3(nullptr));
+    if (!first_params) throw std::bad_alloc();
+    avcheck(avcodec_parameters_to_context(first_params.get(), first_video->codecpar), "Read first clip video parameters");
+    int64_t source_bitrate = first_video->codecpar->bit_rate > 0 ? first_video->codecpar->bit_rate : first.format->bit_rate;
+    // shortcut: a fixed 6-16 Mbit/s window suits phone uploads; make it a setting if people export for other sites.
+    int64_t bitrate = std::clamp<int64_t>(source_bitrate > 0 ? source_bitrate : 10'000'000, 6'000'000, 16'000'000);
+    Codec enc = open_h264_encoder(first_params.get(), first_video, bitrate, width, height);
+
+    TrimOutputGuard output(target_path);
+    std::string out_file = utf8(target_path);
+    avcheck(avformat_alloc_output_context2(&output.format, nullptr, "mp4", out_file.c_str()), "Allocate reel output context");
+    if (!output.format) throw std::bad_alloc();
+    AVStream* out_video = avformat_new_stream(output.format, nullptr);
+    if (!out_video) throw std::bad_alloc();
+    avcheck(avcodec_parameters_from_context(out_video->codecpar, enc.get()), "Copy reel encoder parameters");
+    out_video->codecpar->codec_tag = 0;
+    out_video->time_base = enc->time_base;
+    out_video->avg_frame_rate = out_video->r_frame_rate = enc->framerate;
+    AVStream* out_audio = nullptr;
+    if (first.audio >= 0) {
+        AVStream* in_audio = first.format->streams[first.audio];
+        out_audio = avformat_new_stream(output.format, nullptr);
+        if (!out_audio) throw std::bad_alloc();
+        avcheck(avcodec_parameters_copy(out_audio->codecpar, in_audio->codecpar), "Copy reel audio parameters");
+        out_audio->codecpar->codec_tag = 0;
+        out_audio->time_base = in_audio->time_base;
+    }
+    avcheck(avio_open(&output.format->pb, out_file.c_str(), AVIO_FLAG_WRITE), "Open reel output file");
+    AVDictionary* options = nullptr;
+    av_dict_set(&options, "movflags", "+faststart", 0);
+    int res = avformat_write_header(output.format, &options);
+    av_dict_free(&options);
+    avcheck(res, "Write reel MP4 header");
+
+    std::vector<int64_t> last_dts(output.format->nb_streams, AV_NOPTS_VALUE);
+    auto packet = make_packet();
+    auto decoded = make_frame();
+    auto encoded = make_packet();
+    Frame converted;
+    Sws sws;
+    int64_t offset_us = 0, last_pts = AV_NOPTS_VALUE;
+    int frames = 0;
+    auto drain = [&] {
+        while (avcodec_receive_packet(enc.get(), encoded.get()) == 0) {
+            encoded->stream_index = out_video->index;
+            av_packet_rescale_ts(encoded.get(), enc->time_base, out_video->time_base);
+            encoded->pos = -1;
+            write_monotonic(output.format, encoded.get(), last_dts, "Write reel video packet");
+            av_packet_unref(encoded.get());
+        }
+    };
+
+    for (size_t n = 0; n < inputs.size(); ++n) {
+        auto& input = *inputs[n];
+        AVStream* vst = input.format->streams[input.video];
+        const AVCodec* decoder = avcodec_find_decoder(vst->codecpar->codec_id);
+        if (!decoder) throw std::runtime_error("Clip " + std::to_string(n + 1) + " uses a video codec this build cannot decode.");
+        Codec dec(avcodec_alloc_context3(decoder));
+        if (!dec) throw std::bad_alloc();
+        avcheck(avcodec_parameters_to_context(dec.get(), vst->codecpar), "Configure reel video decoder");
+        dec->thread_count = 0; // Let FFmpeg pick the thread count for this machine.
+        avcheck(avcodec_open2(dec.get(), decoder, nullptr), "Open reel video decoder");
+        avcheck(av_seek_frame(input.format, input.video, av_rescale_q(input.start_us, microseconds, vst->time_base), AVSEEK_FLAG_BACKWARD),
+            "Seek clip for the reel");
+        int64_t frame_us = vst->avg_frame_rate.num > 0 ? av_rescale_q(1, av_inv_q(vst->avg_frame_rate), microseconds) : 16'667;
+        int64_t origin_us = AV_NOPTS_VALUE, segment_end_us = 0;
+        bool video_done = false, audio_done = input.audio < 0;
+        struct Held { Packet packet; int64_t pts_us, dts_us; };
+        std::vector<Held> held; // Audio read before the first kept frame fixes the segment's origin.
+        auto emit_audio = [&](AVPacket* pkt, int64_t pts_us, int64_t dts_us) {
+            AVStream* in_st = input.format->streams[input.audio];
+            int64_t duration_us = pkt->duration > 0 ? av_rescale_q(pkt->duration, in_st->time_base, microseconds) : 0;
+            segment_end_us = std::max(segment_end_us, pts_us - origin_us + duration_us);
+            pkt->pts = av_rescale_q(offset_us + pts_us - origin_us, microseconds, out_audio->time_base);
+            pkt->dts = av_rescale_q(offset_us + std::max(dts_us, origin_us) - origin_us, microseconds, out_audio->time_base);
+            pkt->duration = av_rescale_q(duration_us, microseconds, out_audio->time_base);
+            pkt->pos = -1;
+            pkt->stream_index = out_audio->index;
+            write_monotonic(output.format, pkt, last_dts, "Write reel audio packet");
+        };
+        // Takes the centre of the picture in the reel's shape, scales it to the reel size and encodes it.
+        auto encode = [&](AVFrame* frame) {
+            int64_t ts = frame->best_effort_timestamp != AV_NOPTS_VALUE ? frame->best_effort_timestamp : frame->pts;
+            if (ts == AV_NOPTS_VALUE) return;
+            int64_t pts_us = av_rescale_q(ts, vst->time_base, microseconds);
+            if (pts_us < input.start_us) return; // Frames before the cut are decoded only to reach it.
+            if (pts_us > input.end_us) { video_done = true; return; }
+            if (origin_us == AV_NOPTS_VALUE) {
+                origin_us = pts_us;
+                for (auto& h : held) if (h.pts_us >= origin_us && h.pts_us <= input.end_us) emit_audio(h.packet.get(), h.pts_us, h.dts_us);
+                held.clear();
+            }
+            apply_crop(frame, input.crop);
+            int w = frame->width, h = frame->height, band_w = w, band_h = h;
+            if (static_cast<int64_t>(w) * height > static_cast<int64_t>(h) * width) band_w = std::max(2, static_cast<int>(static_cast<int64_t>(h) * width / height) & ~1);
+            else band_h = std::max(2, static_cast<int>(static_cast<int64_t>(w) * height / width) & ~1);
+            frame->crop_left = ((w - band_w) / 2) & ~1; frame->crop_right = w - band_w - frame->crop_left;
+            frame->crop_top = ((h - band_h) / 2) & ~1; frame->crop_bottom = h - band_h - frame->crop_top;
+            avcheck(av_frame_apply_cropping(frame, AV_FRAME_CROP_UNALIGNED), "Crop frame to the reel's shape");
+            sws.reset(sws_getCachedContext(sws.release(), frame->width, frame->height, static_cast<AVPixelFormat>(frame->format),
+                enc->width, enc->height, enc->pix_fmt, SWS_BICUBIC, nullptr, nullptr, nullptr));
+            if (!sws) throw std::bad_alloc();
+            if (!converted) {
+                converted = make_frame();
+                converted->format = enc->pix_fmt; converted->width = enc->width; converted->height = enc->height;
+                avcheck(av_frame_get_buffer(converted.get(), 32), "Allocate reel frame buffer");
+            } else {
+                avcheck(av_frame_make_writable(converted.get()), "Reuse reel frame buffer");
+            }
+            sws_scale(sws.get(), frame->data, frame->linesize, 0, frame->height, converted->data, converted->linesize);
+            int64_t rel_us = pts_us - origin_us;
+            int64_t pts = av_rescale_q(offset_us + rel_us, microseconds, enc->time_base);
+            if (last_pts != AV_NOPTS_VALUE && pts <= last_pts) pts = last_pts + 1;
+            bool first_frame = last_pts == AV_NOPTS_VALUE;
+            last_pts = pts;
+            converted->pts = pts;
+            converted->pict_type = first_frame ? AV_PICTURE_TYPE_I : AV_PICTURE_TYPE_NONE;
+            if (first_frame) converted->flags |= AV_FRAME_FLAG_KEY; else converted->flags &= ~AV_FRAME_FLAG_KEY;
+            avcheck(avcodec_send_frame(enc.get(), converted.get()), "Send frame to reel encoder");
+            drain();
+            segment_end_us = std::max(segment_end_us, rel_us + frame_us);
+            if (progress_cb && total_us > 0 && ++frames % 15 == 0 &&
+                progress_cb(user, std::clamp(static_cast<double>(offset_us + rel_us) / static_cast<double>(total_us), 0.0, 0.99)) != 0)
+                throw std::runtime_error("Reel cancelled by the user.");
+        };
+        while (!(video_done && audio_done) && av_read_frame(input.format, packet.get()) >= 0) {
+            int in_idx = packet->stream_index;
+            if (in_idx == input.audio && !audio_done) {
+                AVStream* in_st = input.format->streams[in_idx];
+                int64_t pts = packet->pts != AV_NOPTS_VALUE ? packet->pts : packet->dts;
+                int64_t dts = packet->dts != AV_NOPTS_VALUE ? packet->dts : packet->pts;
+                if (pts != AV_NOPTS_VALUE) {
+                    int64_t pts_us = av_rescale_q(pts, in_st->time_base, microseconds), dts_us = av_rescale_q(dts, in_st->time_base, microseconds);
+                    if (pts_us > input.end_us) audio_done = true;
+                    else if (origin_us == AV_NOPTS_VALUE) {
+                        Held h{make_packet(), pts_us, dts_us};
+                        av_packet_move_ref(h.packet.get(), packet.get());
+                        held.push_back(std::move(h));
+                    } else if (pts_us >= origin_us) emit_audio(packet.get(), pts_us, dts_us);
+                }
+            } else if (in_idx == input.video && !video_done) {
+                if (avcodec_send_packet(dec.get(), packet.get()) >= 0)
+                    while (!video_done && avcodec_receive_frame(dec.get(), decoded.get()) == 0) { encode(decoded.get()); av_frame_unref(decoded.get()); }
+            }
+            av_packet_unref(packet.get());
+        }
+        if (!video_done) {
+            avcodec_send_packet(dec.get(), nullptr); // End of file inside the segment: take the frames still in the decoder.
+            while (!video_done && avcodec_receive_frame(dec.get(), decoded.get()) == 0) { encode(decoded.get()); av_frame_unref(decoded.get()); }
+        }
+        if (origin_us == AV_NOPTS_VALUE) throw std::runtime_error("Segment " + std::to_string(n + 1) + " has no picture in its time range.");
+        if (used_starts) used_starts[n] = static_cast<double>(origin_us - input.file_start) / 1'000'000.0;
+        offset_us += segment_end_us;
+    }
+    avcheck(avcodec_send_frame(enc.get(), nullptr), "Flush reel encoder");
+    drain();
+    avcheck(av_write_trailer(output.format), "Finalize reel MP4 trailer");
+    avcheck(avio_closep(&output.format->pb), "Flush reel output file");
     output.committed = true;
     if (progress_cb) progress_cb(user, 1.0);
 }

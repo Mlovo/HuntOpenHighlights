@@ -48,6 +48,19 @@ public static partial class Program
             ProgressCallback? progress_cb,
             IntPtr user);
 
+        [DllImport("HuntReplay.Media.dll", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+        public static extern int hr_reel(
+            [MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.LPWStr)] string[] source_paths,
+            double[] starts,
+            double[] ends,
+            int count,
+            string target_path,
+            int width,
+            int height,
+            [Out] double[]? used_starts,
+            ProgressCallback? progress_cb,
+            IntPtr user);
+
         [DllImport("HuntReplay.Media.dll", CallingConvention = CallingConvention.Cdecl)]
         public static extern IntPtr hr_last_error();
 
@@ -363,6 +376,21 @@ public static partial class Program
                 True(NativeTrimInterop.GetLastError()!.Contains("different", StringComparison.Ordinal));
                 False(File.Exists(target));
                 True(NativeTrimInterop.hr_concat([a], [0], [2], 1, target, null, null, IntPtr.Zero) < 0);
+            }));
+
+            Test("native reel re-encodes segments into a vertical clip from their exact start", () => InTemp(dir =>
+            {
+                string a = GenerateSampleClip(dir, "a.mp4", 3.0), b = GenerateSampleClip(dir, "b.mp4", 3.0);
+                string target = Path.Combine(dir, "reel.mp4");
+                var used = new double[2];
+                Equal(0, NativeTrimInterop.hr_reel([a, b], [0, 1.5], [3, 3], 2, target, 180, 320, used, null, IntPtr.Zero));
+                True(Math.Abs(used[1] - 1.5) < 0.05); // A re-encode starts at the frame, not the keyframe before it.
+                var probe = ProbeMedia(target);
+                True(probe.Duration >= 4.2 && probe.Duration <= 4.8);
+                True(probe.VideoStreams.Contains("h264")); True(probe.AudioStreams.Contains("aac"));
+                string size = RunForOutput(ResolveBundledTool("ffprobe.exe"), ["-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height", "-of", "csv=p=0", target]).Trim();
+                Equal("180,320", size);
+                True(NativeTrimInterop.hr_reel([a], [0], [3], 1, target, 8, 8, null, null, IntPtr.Zero) < 0);
             }));
 
             Test("native trim source file is immutable across trims", () => InTemp(dir =>

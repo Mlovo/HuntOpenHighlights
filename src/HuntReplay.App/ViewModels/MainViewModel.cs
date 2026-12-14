@@ -308,6 +308,7 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
     public IRelayCommand OpenInPlayerCommand { get; }
     public IRelayCommand ToggleFavoriteCommand { get; }
     public IRelayCommand ConcatGroupCommand { get; }
+    public IRelayCommand ReelGroupCommand { get; }
     private bool joining;
     public IRelayCommand DiagnoseCommand { get; }
     public IRelayCommand SaveReportCommand { get; }
@@ -453,7 +454,8 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
         InstallCommand = Async(InstallAsync, () => !Busy);
         UninstallCommand = Async(UninstallAsync, () => !Busy);
         OpenLogsCommand = new RelayCommand(() => Safe(() => DesktopIntegration.OpenFolder(log.DirectoryPath)));
-        ConcatGroupCommand = new RelayCommand<object?>(async header => { try { await ConcatGroupAsync(header as ClipGroupHeader); } catch (Exception ex) { Error(ex); } });
+        ConcatGroupCommand = new RelayCommand<object?>(async header => { try { await ConcatGroupAsync(header as ClipGroupHeader, vertical: false); } catch (Exception ex) { Error(ex); } });
+        ReelGroupCommand = new RelayCommand<object?>(async header => { try { await ConcatGroupAsync(header as ClipGroupHeader, vertical: true); } catch (Exception ex) { Error(ex); } });
         SelectRecentCommand = new RelayCommand<object?>(value => { if (value is ClipViewModel clip) { Page = "Gallery"; PreviewClip = clip; } });
         CheckUpdateCommand = Async(CheckUpdateManualAsync);
         InstallUpdateCommand = new RelayCommand(() => { if (updateDownload is { } download) download.Cancel(); else _ = InstallUpdateAsync(); });
@@ -782,26 +784,32 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
     /// <summary>
     /// Joins the moments around the events of a match or session, in recording order, into one MP4 in the clips
     /// folder (see <see cref="ClipJoin"/>). Fragments and earlier edits are left out: they repeat moments already in
-    /// the clips. The edit is filed with its first clip.
+    /// the clips. The edit is filed with its first clip. <paramref name="vertical"/> re-encodes the centre of the
+    /// picture to a 1080 x 1920 TikTok clip, which also works for a single clip and for clips with mixed settings.
     /// </summary>
-    private async Task ConcatGroupAsync(ClipGroupHeader? header)
+    private async Task ConcatGroupAsync(ClipGroupHeader? header, bool vertical)
     {
         if (header is null || joining) return;
         var clips = Clips.Where(c => (c.MatchGroup == header || c.SessionGroup == header) && !ClipGrouping.IsDerived(c.Clip.Metadata))
             .OrderBy(c => c.Clip.Metadata.CreatedAt).ToArray();
-        if (clips.Length < 2) { Message = Loc["Concat.TooFew"]; return; }
+        int least = vertical ? 1 : 2;
+        if (clips.Length < least) { Message = Loc["Concat.TooFew"]; return; }
         joining = true;
         try
         {
             var library = Library();
-            var target = library.NewPath(recorder.Settings.Storage.FileNameTemplate, "MONTAGE", DateTimeOffset.Now);
-            Message = Loc.Format("Concat.Progress", 0);
-            var progress = new Progress<double>(p => Message = Loc.Format("Concat.Progress", (int)Math.Round(p * 100)));
+            var target = library.NewPath(recorder.Settings.Storage.FileNameTemplate, vertical ? "MONTAGE_9x16" : "MONTAGE", DateTimeOffset.Now);
+            var progressKey = vertical ? "Reel.Progress" : "Concat.Progress";
+            Message = Loc.Format(progressKey, 0);
+            var progress = new Progress<double>(p => Message = Loc.Format(progressKey, (int)Math.Round(p * 100)));
             // Only the moments around each event go in, so a long match does not become minutes of walking.
             var pieces = clips.SelectMany(c => ClipJoin.Segments(c.Clip.FullPath, c.Clip.Metadata).Select(s => (Clip: c, Segment: s))).ToArray();
-            if (pieces.Length < 2) { Message = Loc["Concat.TooFew"]; return; }
-            var used = await VideoTrimmingService.Instance.ConcatAsync(pieces.Select(p => p.Segment).ToArray(), target, progress);
-            // A segment starts at a keyframe, so each event keeps its place: offset in the edit plus its time past that start.
+            if (pieces.Length < least) { Message = Loc["Concat.TooFew"]; return; }
+            var segments = pieces.Select(p => p.Segment).ToArray();
+            var used = vertical
+                ? await VideoTrimmingService.Instance.ReelAsync(segments, target, 1080, 1920, progress)
+                : await VideoTrimmingService.Instance.ConcatAsync(segments, target, progress);
+            // A segment starts where the engine began it, so each event keeps its place: offset in the edit plus its time past that start.
             double offset = 0;
             var markers = new List<EventMarker>();
             for (int i = 0; i < pieces.Length; i++)
@@ -816,7 +824,7 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
                 FileName = Path.GetFileName(target), EventTag = "MONTAGE", Events = ["MONTAGE"], SourceId = clips[0].Clip.Metadata.Id,
                 // A whole-session edit is shown beside the matches; a match edit stays in its match.
                 GroupId = clips.Any(c => c.SessionGroup == header) ? ClipGrouping.SessionEditGroup : "",
-                CreatedAt = DateTimeOffset.Now, DurationSeconds = offset, Encoder = "stream copy", Markers = markers.ToArray()
+                CreatedAt = DateTimeOffset.Now, DurationSeconds = offset, Encoder = vertical ? "H.264 1080x1920" : "stream copy", Markers = markers.ToArray()
             });
             try { NativeCaptureEngine.SaveThumbnail(target, edit.ThumbnailPath); }
             catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException) { }

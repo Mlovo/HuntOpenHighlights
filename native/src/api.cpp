@@ -17,6 +17,7 @@ void player_preview(hr_player*, double, int32_t, uint8_t**, int32_t*, int32_t*, 
 void player_set_volume(hr_player*, float);
 void trim(const wchar_t*, const wchar_t*, double, double, bool, hr_trim_progress_callback, void*);
 void concat(const wchar_t* const*, const double*, const double*, int32_t, const wchar_t*, double*, hr_trim_progress_callback, void*);
+void reel(const wchar_t* const*, const double*, const double*, int32_t, const wchar_t*, int32_t, int32_t, double*, hr_trim_progress_callback, void*);
 thread_local std::wstring last_error;
 template<typename F> int guard(F operation) noexcept {
     // Only FFmpeg warnings logged during this call may annotate its error, not one left over from an earlier call.
@@ -167,5 +168,15 @@ int HR_CALL hr_concat(const wchar_t* const* source_paths, const double* starts, 
         if (!source_paths || !starts || !ends || !target_path || target_path[0] == L'\0') throw std::runtime_error("Missing concat arguments.");
         if (count < 2 || count > 1000) throw std::runtime_error("Concatenation needs between 2 and 1000 segments.");
         hr::concat(source_paths, starts, ends, count, target_path, used_starts, progress_cb, user);
+    });
+}
+int HR_CALL hr_reel(const wchar_t* const* source_paths, const double* starts, const double* ends, int32_t count,
+                    const wchar_t* target_path, int32_t width, int32_t height, double* used_starts,
+                    hr_trim_progress_callback progress_cb, void* user) {
+    return hr::guard([&] {
+        if (!source_paths || !starts || !ends || !target_path || target_path[0] == L'\0') throw std::runtime_error("Missing reel arguments.");
+        if (count < 1 || count > 1000) throw std::runtime_error("A reel needs between 1 and 1000 segments.");
+        if (width < 16 || height < 16 || width > 4096 || height > 4096) throw std::runtime_error("Reel size must be between 16 and 4096 pixels.");
+        hr::reel(source_paths, starts, ends, count, target_path, width, height, used_starts, progress_cb, user);
     });
 }
