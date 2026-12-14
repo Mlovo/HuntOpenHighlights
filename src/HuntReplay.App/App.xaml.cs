@@ -53,7 +53,7 @@ public partial class App : Application
                 finally { mutex.ReleaseMutex(); }
                 Shutdown(0);
             }
-            catch (Exception ex) { MessageBox.Show(ex.Message, Text.Get("Install.Title"), MessageBoxButton.OK, MessageBoxImage.Error); Shutdown(1); }
+            catch (Exception ex) { StudioDialog.Show(ex.Message, Text.Get("Install.Title"), MessageBoxButton.OK, MessageBoxImage.Error); Shutdown(1); }
             return;
         }
         try
@@ -69,7 +69,7 @@ public partial class App : Application
             if (!first)
             {
                 try { using var signal = EventWaitHandle.OpenExisting(name + ".Activate"); signal.Set(); }
-                catch (WaitHandleCannotBeOpenedException) { MessageBox.Show(Text.Get("Startup.AlreadyRunning")); }
+                catch (WaitHandleCannotBeOpenedException) { StudioDialog.Show(Text.Get("Startup.AlreadyRunning")); }
                 Shutdown(); return;
             }
             activate = new EventWaitHandle(false, EventResetMode.AutoReset, name + ".Activate");
@@ -97,6 +97,7 @@ public partial class App : Application
                 }
                 log.Write(args.Exception.ToString(), "ERROR");
                 if (exiting) return;
+                // The system box on purpose: the UI just failed, and this message has to show whatever state it is in.
                 MessageBox.Show(args.Exception.Message, "HuntReplay Studio", MessageBoxButton.OK, MessageBoxImage.Error);
                 _ = ExitAsync(1);
             };
@@ -149,7 +150,7 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
-            MessageBox.Show(ex.Message, Text.Get("Startup.FailedTitle"), MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(ex.Message, Text.Get("Startup.FailedTitle"), MessageBoxButton.OK, MessageBoxImage.Error); // Startup failed: the system box always shows.
             await ExitAsync(1);
         }
     }

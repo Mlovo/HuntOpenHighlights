@@ -1206,7 +1206,7 @@ public partial class GalleryView : UserControl
         if (string.Equals(Path.GetFullPath(targetPath), Path.GetFullPath(currentPath), StringComparison.OrdinalIgnoreCase))
         {
             string errorMsg = Loc["Gallery.CannotOverwriteSource"];
-            MessageBox.Show(window, errorMsg,
+            StudioDialog.Show(window, errorMsg,
                 Loc["Gallery.ExportErrorTitle"],
                 MessageBoxButton.OK, MessageBoxImage.Warning);
             return;

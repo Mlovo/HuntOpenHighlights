@@ -106,7 +106,7 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
     public async Task<bool> ConfirmLeaveSettingsAsync()
     {
         if (!HasUnsavedSettings) return true;
-        var result = MessageBox.Show(
+        var result = StudioDialog.Show(
             Application.Current.MainWindow,
             Loc["Settings.UnsavedChangesPrompt"],
             Loc["Settings.UnsavedChangesTitle"],
@@ -771,7 +771,7 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
     }
     private void DeleteClips(IReadOnlyList<ClipViewModel> clips)
     {
-        if (clips.Count == 0 || MessageBox.Show(
+        if (clips.Count == 0 || StudioDialog.Show(
             clips.Count == 1 ? Loc.Format("Dialog.DeleteClipQuestion", clips[0].FileName) : Loc.Format("Dialog.DeleteClipsQuestion", clips.Count),
             Loc["Dialog.DeleteClipTitle"], MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         ClosePlayer?.Invoke();
@@ -918,7 +918,7 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
         await operation.WaitAsync(); Busy = true;
         try
         {
-            if (MessageBox.Show(
+            if (StudioDialog.Show(
                 Loc["Dialog.RestoreNvidiaQuestion"],
                 Loc["Dialog.RestoreNvidiaTitle"], MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
             var code = await SelfInstaller.RunElevatedAsync(uninstall: true);
@@ -1070,7 +1070,7 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
         var prompt = Loc.Format("Update.ConfirmPrompt", target.Version, AppVersion);
         if (status.Running) prompt += "\n\n" + Loc["Update.ConfirmRecording"];
         if (AppUpdate.PlainNotes(target.Notes) is { } notes) prompt += "\n\n" + (notes.Length > 1200 ? notes[..1200].TrimEnd() + "…" : notes.Trim());
-        if (MessageBox.Show(owner, prompt, Loc["Update.ConfirmTitle"], MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        if (StudioDialog.Show(owner, prompt, Loc["Update.ConfirmTitle"], MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         while (true)
         {
             try

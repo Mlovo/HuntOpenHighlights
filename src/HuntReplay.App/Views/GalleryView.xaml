@@ -341,7 +341,7 @@
                     <ContextMenu x:Name="PlayerMenu">
                       <MenuItem Header="{Binding Loc[Gallery.TrimVideo]}" Command="{Binding TrimCommand}" CommandParameter="{Binding PreviewClip}"/>
                       <MenuItem Header="{Binding Loc[Gallery.Rename]}" Command="{Binding RenameCommand}" CommandParameter="{Binding PreviewClip}"/>
-                      <MenuItem Header="{Binding Loc[Share.Copy]}" Command="{Binding CopyClipCommand}" CommandParameter="{Binding PreviewClip}"/>
+                      <MenuItem Header="{Binding Loc[Share.CopyMenu]}" Command="{Binding CopyClipCommand}" CommandParameter="{Binding PreviewClip}"/>
                       <MenuItem Header="{Binding Loc[Gallery.Reveal]}" Command="{Binding RevealCommand}" CommandParameter="{Binding PreviewClip}"/>
                       <MenuItem Header="{Binding Loc[Gallery.OpenInPlayer]}" Command="{Binding OpenInPlayerCommand}" CommandParameter="{Binding PreviewClip}"/>
                       <Separator/>
@@ -599,7 +599,7 @@
                   <ContextMenu x:Name="ClipMenu">
                     <MenuItem Header="{Binding Loc[Gallery.TrimVideo]}" Command="{Binding TrimCommand}" CommandParameter="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
                     <MenuItem Header="{Binding Loc[Gallery.Rename]}" Command="{Binding RenameCommand}" CommandParameter="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContextMenu}}" InputGestureText="F2"/>
-                    <MenuItem Header="{Binding Loc[Share.Copy]}" Command="{Binding CopyClipCommand}" CommandParameter="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                    <MenuItem Header="{Binding Loc[Share.CopyMenu]}" Command="{Binding CopyClipCommand}" CommandParameter="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
                     <MenuItem Header="{Binding Loc[Gallery.Reveal]}" Command="{Binding RevealCommand}" CommandParameter="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
                     <MenuItem Header="{Binding Loc[Gallery.OpenInPlayer]}" Command="{Binding OpenInPlayerCommand}" CommandParameter="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
                     <Separator/>
