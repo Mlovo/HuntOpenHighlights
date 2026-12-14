@@ -1,4 +1,4 @@
-<UserControl x:Class="HuntReplay.App.Views.DashboardView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+<UserControl x:Class="HuntReplay.App.Views.DashboardView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:controls="clr-namespace:HuntReplay.App.Controls">
   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel Margin="0,0,6,0">
       <!-- The last error stays here until dismissed: the status line and the overlay are gone a moment later. -->
@@ -9,7 +9,7 @@
           <Button Grid.Column="2" Content="{Binding Loc[Common.Close]}" Style="{DynamicResource QuietButton}" Command="{Binding DismissProblemCommand}" Margin="12,0,0,0" Padding="10,0" MinHeight="28"/>
         </Grid>
       </Border>
-      <Border MaxHeight="200" CornerRadius="10" BorderBrush="{DynamicResource HeroBorder}" BorderThickness="1" ClipToBounds="True" Background="{DynamicResource HeroBackground}">
+      <controls:ClipBorder MaxHeight="200" CornerRadius="10" BorderBrush="{DynamicResource HeroBorder}" BorderThickness="1" Background="{DynamicResource HeroBackground}">
         <Grid MinHeight="160">
           <!-- Original artwork, not taken from the game: a bayou at night with dead cypresses, moss, a stilt shack and fog.
                It fades out towards the left so the text stays readable. -->
@@ -64,7 +64,7 @@
             <TextBlock Text="{Binding Loc[Dash.HeroDesc]}" Foreground="{DynamicResource Muted}" FontSize="12"/>
           </StackPanel>
         </Grid>
-      </Border>
+      </controls:ClipBorder>
       <Grid Margin="0,16,0,0"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="16"/><ColumnDefinition/></Grid.ColumnDefinitions>
         <Border Style="{DynamicResource Card}"><Grid VerticalAlignment="Top"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
           <Grid><TextBlock Text="{Binding Loc[Dash.RingBuffer]}" Style="{DynamicResource Eyebrow}"/><StackPanel Orientation="Horizontal" HorizontalAlignment="Right"><Ellipse Width="5" Height="5" Fill="{Binding IsBufferActive, Converter={StaticResource StatusBrush}}" Margin="0,0,7,0"/><TextBlock Text="{Binding BufferStatus}" FontSize="10" Foreground="{DynamicResource Muted}"/></StackPanel></Grid>
@@ -86,12 +86,12 @@
       <ItemsControl ItemsSource="{Binding RecentClips}" Visibility="{Binding HasClips, Converter={StaticResource BoolVisibility}}" Margin="0,0,0,22"><ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" Columns="{Binding RecentCount}"/></ItemsPanelTemplate></ItemsControl.ItemsPanel><ItemsControl.ItemTemplate><DataTemplate>
         <Button Command="{Binding DataContext.SelectRecentCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Padding="0" Margin="0,0,10,0" HorizontalContentAlignment="Stretch"><StackPanel><Grid><Viewbox Stretch="Uniform"><Border Width="16" Height="9"/></Viewbox><Border CornerRadius="5,5,0,0" Background="{DynamicResource SurfaceRaised}"/><!-- An image brush on a rounded border, not an Image: a square picture covered the card outline at its rounded corners. --><Border CornerRadius="5,5,0,0"><Border.Background><ImageBrush ImageSource="{Binding Thumbnail}" Stretch="UniformToFill"/></Border.Background></Border><Border Background="#C0101619" CornerRadius="3" Padding="6,3" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="8"><TextBlock Text="{Binding Duration}" FontSize="10" Foreground="#F2F5F3"/></Border></Grid><StackPanel Margin="12"><TextBlock Text="{Binding EventLabel}" FontSize="10" Foreground="{DynamicResource Accent}"/><TextBlock Text="{Binding Detail}" FontSize="10" Foreground="{DynamicResource Muted}" Margin="0,6,0,0"/></StackPanel></StackPanel></Button>
       </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
-      <Border Style="{DynamicResource Card}" Padding="0">
+      <controls:ClipBorder Style="{DynamicResource Card}" Padding="0">
         <Grid><Grid.RowDefinitions><RowDefinition Height="45"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
           <ToggleButton x:Name="SessionLogToggle" IsChecked="True" Cursor="Hand" Focusable="True"><ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border x:Name="Header" Background="Transparent" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1" Padding="17,0"><Grid><TextBlock Text="{Binding Loc[Dash.SessionLog]}" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold"/><TextBlock x:Name="Chevron" Text="&#xE70E;" FontFamily="Segoe MDL2 Assets" FontSize="10" Foreground="{DynamicResource Muted}" HorizontalAlignment="Right" VerticalAlignment="Center"/></Grid></Border><ControlTemplate.Triggers><Trigger Property="IsChecked" Value="False"><Setter TargetName="Chevron" Property="Text" Value="&#xE70D;"/><Setter TargetName="Header" Property="BorderThickness" Value="0"/></Trigger></ControlTemplate.Triggers></ControlTemplate></ToggleButton.Template></ToggleButton>
           <ListBox Grid.Row="1" Height="96" Visibility="{Binding IsChecked, ElementName=SessionLogToggle, Converter={StaticResource BoolVisibility}}" ItemsSource="{Binding Events}" Background="{DynamicResource SurfaceRaised}" BorderThickness="0" Padding="12,8" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True"><ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="Padding" Value="3,4"/><Setter Property="Focusable" Value="False"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/></Style></ListBox.ItemContainerStyle><ListBox.ItemTemplate><DataTemplate><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="70"/><ColumnDefinition Width="60"/><ColumnDefinition/></Grid.ColumnDefinitions><TextBlock Text="{Binding Timestamp}" FontFamily="Consolas" FontSize="10" Foreground="{DynamicResource Muted}"/><TextBlock Grid.Column="1" Text="{Binding Level}" FontFamily="Consolas" FontSize="10" Foreground="{DynamicResource Accent}"/><TextBlock Grid.Column="2" Text="{Binding Message}" FontFamily="Consolas" FontSize="10" Foreground="{DynamicResource Text}" TextWrapping="Wrap"/></Grid></DataTemplate></ListBox.ItemTemplate></ListBox>
         </Grid>
-      </Border>
+      </controls:ClipBorder>
     </StackPanel>
   </ScrollViewer>
 </UserControl>
