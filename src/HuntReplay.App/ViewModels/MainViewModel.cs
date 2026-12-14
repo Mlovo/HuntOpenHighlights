@@ -271,6 +271,11 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
     public string UpdateStatusLabel => isCheckingUpdate ? Loc["Update.Checking"] :
         hasUpdate ? Loc.Format("Update.VersionAvailable", latestVersion) : Loc["Update.UpToDate"];
     public IRelayCommand ToggleBufferCommand { get; }
+    public IRelayCommand DismissProblemCommand { get; }
+    private string? problem;
+    /// <summary>The last error, kept on the Overview until dismissed.</summary>
+    public string? Problem { get => problem; private set { if (SetProperty(ref problem, value)) OnPropertyChanged(nameof(HasProblem)); } }
+    public bool HasProblem => problem is not null;
     public IRelayCommand SaveCommand { get; }
     public IRelayCommand ApplySettingsCommand { get; }
     public IRelayCommand BrowseCommand { get; }
@@ -430,6 +435,7 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
         SupportCommand = new RelayCommand<object?>(value => Safe(() => UseSupportChannel(value)));
         ThemeSvc.SetTheme(recorder.Settings.System.Theme);
         ToggleThemeCommand = new RelayCommand(() => Safe(ToggleTheme));
+        DismissProblemCommand = new RelayCommand(() => Problem = null);
         // Uses the unsaved position and duration, so they can be tried before saving.
         PreviewOverlayCommand = new RelayCommand(() => Safe(() =>
             overlay.Notify(SettingsEdit.System, OverlayKind.Info, Loc["Overlay.PreviewTitle"], Loc["Overlay.PreviewDetail"], preview: true)));
@@ -800,7 +806,7 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
         while (Events.Count > 250) Events.RemoveAt(Events.Count - 1);
         if (entry.Level == "ERROR")
         {
-            Message = entry.Message;
+            Message = entry.Message; Problem = entry.Message;
             overlay.Notify(recorder.Settings.System, OverlayKind.Problem, Loc["Overlay.Problem"], entry.Message);
         }
     });
