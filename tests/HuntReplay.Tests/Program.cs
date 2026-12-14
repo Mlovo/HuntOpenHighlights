@@ -115,6 +115,8 @@ public static partial class Program
             Equal(3,s.Kills); Equal(1,s.Downs); Equal(1,s.MultiKills); Equal(4,s.Clips); Equal(2,s.Session.Matches);
             Equal(t0.AddMinutes(145),s.Session.End); // The fragment cut later does not stretch the session.
             True(SessionStats.Latest(new[]{trimmed}) is null);
+            var all=SessionStats.Sessions(new[]{old,kill,multi,down,manual,trimmed});
+            Equal(2,all.Count); Equal(s.Session.End,all[0].Session.End); Equal(1,all[1].Kills); Equal(1,all[1].Clips); Equal(0,all[1].Downs);
         });
         Test("fragments join their source clip's match without moving its times", () => {
             var t0=new DateTimeOffset(2026,12,5,19,0,0,TimeSpan.Zero);

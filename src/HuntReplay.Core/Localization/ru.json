@@ -55,6 +55,7 @@
   "Dash.StopBuffer": "Остановить буфер",
   "Dash.StartBuffer": "Запустить буфер",
   "Dash.LastSession": "ПОСЛЕДНЯЯ СЕССИЯ  ·  {0}",
+  "Dash.PreviousSession": "В прошлой сессии: {0}",
   "Dash.StatMatches": "Матчи",
   "Dash.StatClips": "Клипы",
   "Dash.RecentHighlights": "Последние хайлайты",

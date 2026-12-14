@@ -1,4 +1,18 @@
 <UserControl x:Class="HuntReplay.App.Views.DashboardView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:controls="clr-namespace:HuntReplay.App.Controls">
+  <UserControl.Resources>
+    <!-- The arrow beside a session number: green when it went the good way, red when the bad way, grey otherwise. -->
+    <Style x:Key="StatChange" TargetType="TextBlock">
+      <Setter Property="Text" Value="{Binding Text}"/><Setter Property="ToolTip" Value="{Binding Tooltip}"/>
+      <Setter Property="FontSize" Value="12"/><Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Margin" Value="10,0,0,6"/><Setter Property="VerticalAlignment" Value="Bottom"/>
+      <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+        <DataTrigger Binding="{Binding Tone}" Value="Good"><Setter Property="Foreground" Value="{DynamicResource EventKill}"/></DataTrigger>
+        <DataTrigger Binding="{Binding Tone}" Value="Bad"><Setter Property="Foreground" Value="{DynamicResource EventDown}"/></DataTrigger>
+      </Style.Triggers>
+    </Style>
+  </UserControl.Resources>
   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel Margin="0,0,6,0">
       <!-- The last error stays here until dismissed: the status line and the overlay are gone a moment later. -->
@@ -83,7 +97,7 @@
       <!-- The newest session at a glance. Fragments cut in the player are copies of counted moments and stay out. -->
       <Border Style="{DynamicResource Card}" Padding="22,16" Margin="0,0,0,26" Visibility="{Binding HasLastSession, Converter={StaticResource BoolVisibility}}">
         <StackPanel><TextBlock Text="{Binding LastSessionTitle}" Style="{DynamicResource Eyebrow}"/>
-          <UniformGrid Rows="1" Margin="0,12,0,0"><StackPanel><TextBlock Text="{Binding LastSession.Session.Matches}" FontSize="26" FontWeight="SemiBold"/><TextBlock Text="{Binding Loc[Dash.StatMatches]}" Style="{DynamicResource MutedText}" FontSize="11" Margin="0,2,0,0"/></StackPanel><StackPanel><TextBlock Text="{Binding LastSession.Kills}" FontSize="26" FontWeight="SemiBold"/><TextBlock Text="{Binding Loc[Gallery.FilterKills]}" Style="{DynamicResource MutedText}" FontSize="11" Margin="0,2,0,0"/></StackPanel><StackPanel><TextBlock Text="{Binding LastSession.Downs}" FontSize="26" FontWeight="SemiBold"/><TextBlock Text="{Binding Loc[Gallery.FilterDowns]}" Style="{DynamicResource MutedText}" FontSize="11" Margin="0,2,0,0"/></StackPanel><StackPanel><TextBlock Text="{Binding LastSession.MultiKills}" FontSize="26" FontWeight="SemiBold"/><TextBlock Text="{Binding Loc[Gallery.FilterMulti]}" Style="{DynamicResource MutedText}" FontSize="11" Margin="0,2,0,0"/></StackPanel><StackPanel><TextBlock Text="{Binding LastSession.Clips}" FontSize="26" FontWeight="SemiBold"/><TextBlock Text="{Binding Loc[Dash.StatClips]}" Style="{DynamicResource MutedText}" FontSize="11" Margin="0,2,0,0"/></StackPanel></UniformGrid>
+          <UniformGrid Rows="1" Margin="0,12,0,0"><StackPanel><StackPanel Orientation="Horizontal"><TextBlock Text="{Binding LastSession.Session.Matches}" FontSize="26" FontWeight="SemiBold"/><TextBlock DataContext="{Binding MatchesChange}" Style="{StaticResource StatChange}"/></StackPanel><TextBlock Text="{Binding Loc[Dash.StatMatches]}" Style="{DynamicResource MutedText}" FontSize="11" Margin="0,2,0,0"/></StackPanel><StackPanel><StackPanel Orientation="Horizontal"><TextBlock Text="{Binding LastSession.Kills}" FontSize="26" FontWeight="SemiBold"/><TextBlock DataContext="{Binding KillsChange}" Style="{StaticResource StatChange}"/></StackPanel><TextBlock Text="{Binding Loc[Gallery.FilterKills]}" Style="{DynamicResource MutedText}" FontSize="11" Margin="0,2,0,0"/></StackPanel><StackPanel><StackPanel Orientation="Horizontal"><TextBlock Text="{Binding LastSession.Downs}" FontSize="26" FontWeight="SemiBold"/><TextBlock DataContext="{Binding DownsChange}" Style="{StaticResource StatChange}"/></StackPanel><TextBlock Text="{Binding Loc[Gallery.FilterDowns]}" Style="{DynamicResource MutedText}" FontSize="11" Margin="0,2,0,0"/></StackPanel><StackPanel><StackPanel Orientation="Horizontal"><TextBlock Text="{Binding LastSession.MultiKills}" FontSize="26" FontWeight="SemiBold"/><TextBlock DataContext="{Binding MultiKillsChange}" Style="{StaticResource StatChange}"/></StackPanel><TextBlock Text="{Binding Loc[Gallery.FilterMulti]}" Style="{DynamicResource MutedText}" FontSize="11" Margin="0,2,0,0"/></StackPanel><StackPanel><StackPanel Orientation="Horizontal"><TextBlock Text="{Binding LastSession.Clips}" FontSize="26" FontWeight="SemiBold"/><TextBlock DataContext="{Binding ClipsChange}" Style="{StaticResource StatChange}"/></StackPanel><TextBlock Text="{Binding Loc[Dash.StatClips]}" Style="{DynamicResource MutedText}" FontSize="11" Margin="0,2,0,0"/></StackPanel></UniformGrid>
         </StackPanel>
       </Border>
       <Grid Margin="0,0,0,13"><TextBlock Text="{Binding Loc[Dash.RecentHighlights]}" Style="{DynamicResource SectionTitle}"/><Button Content="{Binding Loc[Dash.AllClips]}" Style="{DynamicResource QuietButton}" Padding="8,0" MinHeight="24" HorizontalAlignment="Right" Command="{Binding SelectRecentCommand}" Click="OpenGallery"/></Grid>

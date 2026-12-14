@@ -75,6 +75,12 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
     /// <summary>The newest game session on the Overview; fragments cut in the player are not part of it.</summary>
     public SessionStats? LastSession { get; private set; }
     public bool HasLastSession => LastSession is not null;
+    // Each number of the last session against the session before it; null when there is only one session.
+    public StatChange? MatchesChange { get; private set; }
+    public StatChange? KillsChange { get; private set; }
+    public StatChange? DownsChange { get; private set; }
+    public StatChange? MultiKillsChange { get; private set; }
+    public StatChange? ClipsChange { get; private set; }
     public string LastSessionTitle => LastSession is { } s ? Loc.Format("Dash.LastSession", GroupTimes(s.Session, withDate: true)) : "";
     public LocalizationService Loc => LocalizationService.Instance;
     public ThemeService ThemeSvc => ThemeService.Instance;
@@ -186,8 +192,16 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
     private void NotifyLibrary()
     {
         Regroup();
-        LastSession = SessionStats.Latest(Clips.Select(c => c.Clip.Metadata));
-        OnPropertyChanged(nameof(LastSession)); OnPropertyChanged(nameof(HasLastSession)); OnPropertyChanged(nameof(LastSessionTitle));
+        var sessions = SessionStats.Sessions(Clips.Select(c => c.Clip.Metadata));
+        LastSession = sessions.FirstOrDefault();
+        var previous = sessions.Count > 1 ? sessions[1] : null;
+        MatchesChange = StatChange.Compare(LastSession?.Session.Matches ?? 0, previous?.Session.Matches, null);
+        KillsChange = StatChange.Compare(LastSession?.Kills ?? 0, previous?.Kills, true);
+        DownsChange = StatChange.Compare(LastSession?.Downs ?? 0, previous?.Downs, false);
+        MultiKillsChange = StatChange.Compare(LastSession?.MultiKills ?? 0, previous?.MultiKills, true);
+        ClipsChange = StatChange.Compare(LastSession?.Clips ?? 0, previous?.Clips, null);
+        foreach (var name in new[] { nameof(LastSession), nameof(HasLastSession), nameof(LastSessionTitle), nameof(MatchesChange), nameof(KillsChange), nameof(DownsChange), nameof(MultiKillsChange), nameof(ClipsChange) })
+            OnPropertyChanged(name);
         foreach (var name in new[] { nameof(RecentClips), nameof(HasClips), nameof(ClipCount), nameof(LibrarySummary), nameof(KillCount), nameof(DownCount), nameof(MultiCount), nameof(FavoriteCount), nameof(ShowFavoritesFilter), nameof(SelectionSummary) })
             OnPropertyChanged(name);
         RefreshFilter();

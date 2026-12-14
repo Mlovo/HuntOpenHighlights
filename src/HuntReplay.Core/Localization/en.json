@@ -55,6 +55,7 @@
   "Dash.StopBuffer": "Stop buffer",
   "Dash.StartBuffer": "Start buffer",
   "Dash.LastSession": "LAST SESSION  ·  {0}",
+  "Dash.PreviousSession": "Previous session: {0}",
   "Dash.StatMatches": "Matches",
   "Dash.StatClips": "Clips",
   "Dash.RecentHighlights": "Recent highlights",
