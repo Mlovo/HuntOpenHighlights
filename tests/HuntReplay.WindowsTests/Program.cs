@@ -201,7 +201,8 @@ internal static class Program
     {
         var themes = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(thisFile)!, "..", "..", "src", "HuntReplay.App", "Themes"));
         ResourceDictionary Parse(string file) => (ResourceDictionary)XamlReader.Parse(File.ReadAllText(Path.Combine(themes, file))
-            .Replace("clr-namespace:HuntReplay.App.Views\"", "clr-namespace:HuntReplay.App.Views;assembly=HuntReplay.WindowsTests\"", StringComparison.Ordinal));
+            .Replace("clr-namespace:HuntReplay.App.Views\"", "clr-namespace:HuntReplay.App.Views;assembly=HuntReplay.WindowsTests\"", StringComparison.Ordinal)
+            .Replace("clr-namespace:HuntReplay.App.Controls\"", "clr-namespace:HuntReplay.App.Controls;assembly=HuntReplay.WindowsTests\"", StringComparison.Ordinal));
         // The app merges the dark palette and the shared control styles, in that order.
         var theme = new ResourceDictionary();
         theme.MergedDictionaries.Add(Parse("Palette.Dark.xaml"));
