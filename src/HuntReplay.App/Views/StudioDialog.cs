@@ -13,15 +13,17 @@ internal sealed class StudioDialog : Window
     private MessageBoxResult result;
 
     public static MessageBoxResult Show(string message) => Show(null, message, "HuntReplay Studio");
-    public static MessageBoxResult Show(string message, string title, MessageBoxButton buttons = MessageBoxButton.OK, MessageBoxImage image = MessageBoxImage.None) =>
-        Show(null, message, title, buttons, image);
+    public static MessageBoxResult Show(string message, string title, MessageBoxButton buttons = MessageBoxButton.OK,
+        MessageBoxImage image = MessageBoxImage.None, string? destructive = null) => Show(null, message, title, buttons, image, destructive);
 
-    public static MessageBoxResult Show(Window? owner, string message, string title, MessageBoxButton buttons = MessageBoxButton.OK, MessageBoxImage image = MessageBoxImage.None)
+    /// <param name="destructive">For a Yes/No question whose Yes cannot be undone (a delete): Yes reads this, in red, and Enter answers No.</param>
+    public static MessageBoxResult Show(Window? owner, string message, string title, MessageBoxButton buttons = MessageBoxButton.OK,
+        MessageBoxImage image = MessageBoxImage.None, string? destructive = null)
     {
         if (Application.Current?.TryFindResource("Background") is not Brush)
             return owner is null ? MessageBox.Show(message, title, buttons, image) : MessageBox.Show(owner, message, title, buttons, image);
         owner ??= Application.Current.MainWindow;
-        var dialog = new StudioDialog(message, title, buttons, image);
+        var dialog = new StudioDialog(message, title, buttons, image, destructive);
         // A hidden window (the app in the tray) cannot own a dialog.
         if (owner is { IsVisible: true } && owner != dialog) dialog.Owner = owner;
         else dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -29,7 +31,7 @@ internal sealed class StudioDialog : Window
         return dialog.result;
     }
 
-    private StudioDialog(string message, string title, MessageBoxButton buttons, MessageBoxImage image)
+    private StudioDialog(string message, string title, MessageBoxButton buttons, MessageBoxImage image, string? destructive)
     {
         var loc = Services.LocalizationService.Instance;
         SourceInitialized += (_, _) => Interop.WindowAppearance.DarkCaption(this);
@@ -68,15 +70,18 @@ internal sealed class StudioDialog : Window
         body.Children.Add(text);
 
         var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(24, 22, 24, 24) };
-        void Add(string label, MessageBoxResult value, bool primary = false, bool cancel = false)
+        void Add(string label, MessageBoxResult value, bool primary = false, bool cancel = false, bool danger = false)
         {
             var button = new Button { Content = label, MinWidth = 96, Margin = new Thickness(10, 0, 0, 0), IsDefault = primary, IsCancel = cancel };
             if (primary) button.Style = (Style)FindResource("PrimaryButton");
+            if (danger) { button.Foreground = (Brush)FindResource("EventDown"); button.BorderBrush = (Brush)FindResource("DangerBorder"); }
             button.Click += (_, _) => { result = value; DialogResult = true; };
             row.Children.Add(button);
         }
         switch (buttons)
         {
+            case MessageBoxButton.YesNo when destructive is not null:
+                Add(loc["Common.Cancel"], MessageBoxResult.No, primary: true, cancel: true); Add(destructive, MessageBoxResult.Yes, danger: true); break;
             case MessageBoxButton.YesNo: Add(loc["Common.No"], MessageBoxResult.No, cancel: true); Add(loc["Common.Yes"], MessageBoxResult.Yes, primary: true); break;
             case MessageBoxButton.YesNoCancel:
                 Add(loc["Common.Cancel"], MessageBoxResult.Cancel, cancel: true); Add(loc["Common.No"], MessageBoxResult.No); Add(loc["Common.Yes"], MessageBoxResult.Yes, primary: true); break;

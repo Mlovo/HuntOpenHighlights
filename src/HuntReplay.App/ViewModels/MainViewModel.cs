@@ -773,7 +773,7 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
     {
         if (clips.Count == 0 || StudioDialog.Show(
             clips.Count == 1 ? Loc.Format("Dialog.DeleteClipQuestion", clips[0].FileName) : Loc.Format("Dialog.DeleteClipsQuestion", clips.Count),
-            Loc["Dialog.DeleteClipTitle"], MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            Loc["Dialog.DeleteClipTitle"], MessageBoxButton.YesNo, MessageBoxImage.Warning, destructive: Loc["Gallery.Delete"]) != MessageBoxResult.Yes) return;
         ClosePlayer?.Invoke();
         var failed = Library().DeleteEach(clips.Select(c => c.Clip)).ToDictionary(f => f.Clip.FullPath, f => f.Error, StringComparer.OrdinalIgnoreCase);
         foreach (var clip in clips) if (!failed.ContainsKey(clip.Clip.FullPath)) Clips.Remove(clip);

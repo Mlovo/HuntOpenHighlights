@@ -75,6 +75,7 @@
   "Gallery.Reveal": "Show in Explorer ↗",
   "Gallery.OpenInPlayer": "Open with system player ↗",
   "Gallery.Delete": "Delete",
+  "Gallery.OpensAfterSave": "The clip you chose opens once the fragment is saved.",
   "Gallery.MultiSelectHint": "Tick the box on a clip to select it for bulk actions, or hold Ctrl / Shift",
   "Gallery.SelectClip": "Select clip",
   "Gallery.MoreActions": "More actions",

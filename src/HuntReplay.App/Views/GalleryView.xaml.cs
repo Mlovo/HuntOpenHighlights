@@ -257,6 +257,8 @@ public partial class GalleryView : UserControl
     {
         var clip = (DataContext as MainViewModel)?.PreviewClip;
         if (clip is not null && playerHandle != IntPtr.Zero && currentPath == clip.Clip.FullPath) return;
+        // Close() would cancel the fragment being saved; the chosen clip opens when the save is done (SaveFragmentClick).
+        if (isExporting) { UpdateStatusMessage(Loc["Gallery.OpensAfterSave"]); return; }
         Close();
         if (!IsVisible || clip is null) return;
         currentPath = clip.Clip.FullPath;
@@ -1268,7 +1270,9 @@ public partial class GalleryView : UserControl
                 TrimProgressPanel.Visibility = Visibility.Collapsed;
                 SetTrimControlsEnabled(true);
                 exportCts = null;
-                if (!IsVisible) Close(); // The page was left while saving: release the player now, as leaving it normally does.
+                // The page was left while saving: release the player now, as leaving it normally does.
+                // Otherwise open the clip chosen meanwhile, if any; the same clip stays in trim mode.
+                if (!IsVisible) Close(); else ShowPreview();
             }
         }
     }

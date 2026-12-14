@@ -75,6 +75,7 @@
   "Gallery.Reveal": "Показать в проводнике ↗",
   "Gallery.OpenInPlayer": "Открыть в проигрывателе ↗",
   "Gallery.Delete": "Удалить",
+  "Gallery.OpensAfterSave": "Выбранный клип откроется, когда фрагмент сохранится.",
   "Gallery.MultiSelectHint": "Отметьте клип галочкой, чтобы выбрать его для групповых действий, или удерживайте Ctrl / Shift",
   "Gallery.SelectClip": "Выбрать клип",
   "Gallery.MoreActions": "Другие действия",
