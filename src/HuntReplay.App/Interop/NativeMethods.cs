@@ -88,6 +88,13 @@ internal static class NativeMethods
         int accurate,
         hr_trim_progress_callback? progress_cb,
         IntPtr user);
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    internal static extern int hr_concat(
+        [MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.LPWStr)] string[] source_paths,
+        int count,
+        string target_path,
+        hr_trim_progress_callback? progress_cb,
+        IntPtr user);
 
     internal static void Check(int result)
     {

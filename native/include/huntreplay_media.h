@@ -81,3 +81,10 @@ HR_API int HR_CALL hr_trim(const wchar_t* source_path,
                            int32_t accurate,
                            hr_trim_progress_callback progress_cb,
                            void* user);
+// Joins clips end to end into one MP4 by stream copy (no re-encoding). Every source needs the same streams and
+// codec settings as the first. The target is deleted on failure; progress returning non-zero cancels.
+HR_API int HR_CALL hr_concat(const wchar_t* const* source_paths,
+                             int32_t count,
+                             const wchar_t* target_path,
+                             hr_trim_progress_callback progress_cb,
+                             void* user);

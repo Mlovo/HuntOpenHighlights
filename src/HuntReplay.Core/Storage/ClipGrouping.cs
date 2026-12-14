@@ -28,8 +28,8 @@ public static class ClipGrouping
     public static readonly TimeSpan SessionGap = TimeSpan.FromMinutes(30);
     public static readonly TimeSpan LegacyMatchGap = TimeSpan.FromMinutes(20);
 
-    /// <summary>A fragment saved from the player: a copy of a moment already in its source clip.</summary>
-    public static bool IsDerived(ClipMetadata clip) => clip.EventTag == "TRIMMED";
+    /// <summary>A fragment saved from the player or an edit joined from clips: copies of moments already in other clips.</summary>
+    public static bool IsDerived(ClipMetadata clip) => clip.EventTag is "TRIMMED" or "MONTAGE";
 
     public static IReadOnlyDictionary<Guid, ClipPlacement> Build(IEnumerable<ClipMetadata> clips)
     {

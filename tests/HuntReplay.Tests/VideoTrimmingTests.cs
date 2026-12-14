@@ -37,6 +37,14 @@ public static partial class Program
             ProgressCallback? progress_cb,
             IntPtr user);
 
+        [DllImport("HuntReplay.Media.dll", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+        public static extern int hr_concat(
+            [MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.LPWStr)] string[] source_paths,
+            int count,
+            string target_path,
+            ProgressCallback? progress_cb,
+            IntPtr user);
+
         [DllImport("HuntReplay.Media.dll", CallingConvention = CallingConvention.Cdecl)]
         public static extern IntPtr hr_last_error();
 
@@ -327,6 +335,28 @@ public static partial class Program
 
                 string postHash = ComputeFileSha256(source);
                 Equal(preHash, postHash);
+            }));
+
+            Test("native concat joins clips end to end without re-encoding", () => InTemp(dir =>
+            {
+                string a = GenerateSampleClip(dir, "a.mp4", 3.0), b = GenerateSampleClip(dir, "b.mp4", 3.0), c = GenerateSampleClip(dir, "c.mp4", 2.0);
+                string target = Path.Combine(dir, "joined.mp4");
+                double last = 0;
+                Equal(0, NativeTrimInterop.hr_concat([a, b, c], 3, target, (_, p) => { last = p; return 0; }, IntPtr.Zero));
+                var probe = ProbeMedia(target);
+                True(probe.Duration >= 7.5 && probe.Duration <= 8.6);
+                True(probe.VideoStreams.Contains("h264")); True(probe.AudioStreams.Contains("aac"));
+                Equal(1.0, last);
+            }));
+
+            Test("native concat refuses clips with different settings and writes nothing", () => InTemp(dir =>
+            {
+                string a = GenerateSampleClip(dir, "a.mp4", 2.0), silent = GenerateSampleClip(dir, "silent.mp4", 2.0, hasAudio: false);
+                string target = Path.Combine(dir, "joined.mp4");
+                True(NativeTrimInterop.hr_concat([a, silent], 2, target, null, IntPtr.Zero) < 0);
+                True(NativeTrimInterop.GetLastError()!.Contains("different", StringComparison.Ordinal));
+                False(File.Exists(target));
+                True(NativeTrimInterop.hr_concat([a], 1, target, null, IntPtr.Zero) < 0);
             }));
 
             Test("native trim source file is immutable across trims", () => InTemp(dir =>

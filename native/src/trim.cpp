@@ -600,4 +600,113 @@ void trim(const wchar_t* source_path, const wchar_t* target_path,
     if (progress_cb) progress_cb(user, 1.0);
 }
 
+// Parameters that must match for packets of one file to play in a stream set up from another.
+static bool same_stream(const AVCodecParameters* a, const AVCodecParameters* b) {
+    if (a->codec_type != b->codec_type || a->codec_id != b->codec_id) return false;
+    if (a->extradata_size != b->extradata_size ||
+        (a->extradata_size > 0 && std::memcmp(a->extradata, b->extradata, a->extradata_size) != 0)) return false;
+    if (a->codec_type == AVMEDIA_TYPE_VIDEO) return a->width == b->width && a->height == b->height && a->format == b->format;
+    return a->sample_rate == b->sample_rate && a->ch_layout.nb_channels == b->ch_layout.nb_channels && a->format == b->format;
+}
+
+void concat(const wchar_t* const* source_paths, int32_t count, const wchar_t* target_path,
+            hr_trim_progress_callback progress_cb, void* user) {
+    struct Input {
+        AVFormatContext* format = nullptr;
+        std::vector<int> streams; // Video and audio stream indices, in file order.
+        ~Input() { if (format) avformat_close_input(&format); }
+    };
+    std::vector<std::unique_ptr<Input>> inputs;
+    int64_t total_us = 0;
+    for (int32_t i = 0; i < count; ++i) {
+        if (!source_paths[i] || source_paths[i][0] == L'\0') throw std::runtime_error("Missing concat source path.");
+        if (_wcsicmp(source_paths[i], target_path) == 0) throw std::runtime_error("Destination path cannot be one of the sources.");
+        auto input = std::make_unique<Input>();
+        std::string file = utf8(source_paths[i]);
+        avcheck(avformat_open_input(&input->format, file.c_str(), nullptr, nullptr), "Open clip for concatenation");
+        avcheck(avformat_find_stream_info(input->format, nullptr), "Read clip stream info for concatenation");
+        for (unsigned s = 0; s < input->format->nb_streams; ++s) {
+            auto type = input->format->streams[s]->codecpar->codec_type;
+            if (type == AVMEDIA_TYPE_VIDEO || type == AVMEDIA_TYPE_AUDIO) input->streams.push_back(static_cast<int>(s));
+        }
+        // Every clip is checked before the output exists: a mismatch fails fast and writes nothing.
+        if (!inputs.empty()) {
+            const auto& first = *inputs.front();
+            bool same = first.streams.size() == input->streams.size();
+            for (size_t k = 0; same && k < input->streams.size(); ++k)
+                same = same_stream(first.format->streams[first.streams[k]]->codecpar, input->format->streams[input->streams[k]]->codecpar);
+            if (!same) throw std::runtime_error("Clip " + std::to_string(i + 1) +
+                " was recorded with different video or audio settings; only clips with the same settings can be joined without re-encoding.");
+        }
+        if (input->format->duration > 0) total_us += av_rescale_q(input->format->duration, AVRational{1, AV_TIME_BASE}, microseconds);
+        inputs.push_back(std::move(input));
+    }
+    if (inputs.front()->streams.empty()) throw std::runtime_error("No video or audio stream found in the first clip.");
+
+    TrimOutputGuard output(target_path);
+    std::string out_file = utf8(target_path);
+    avcheck(avformat_alloc_output_context2(&output.format, nullptr, "mp4", out_file.c_str()), "Allocate concat output context");
+    if (!output.format) throw std::bad_alloc();
+    const auto& first = *inputs.front();
+    for (int index : first.streams) {
+        AVStream* in_st = first.format->streams[index];
+        AVStream* out_st = avformat_new_stream(output.format, nullptr);
+        if (!out_st) throw std::bad_alloc();
+        avcheck(avcodec_parameters_copy(out_st->codecpar, in_st->codecpar), "Copy concat stream parameters");
+        out_st->codecpar->codec_tag = out_st->codecpar->codec_id == AV_CODEC_ID_HEVC ? MKTAG('h', 'v', 'c', '1') : 0;
+        out_st->time_base = in_st->time_base;
+        out_st->avg_frame_rate = in_st->avg_frame_rate;
+        out_st->r_frame_rate = in_st->r_frame_rate;
+        out_st->disposition = in_st->disposition;
+        av_dict_copy(&out_st->metadata, in_st->metadata, 0);
+    }
+    avcheck(avio_open(&output.format->pb, out_file.c_str(), AVIO_FLAG_WRITE), "Open concat output file");
+    AVDictionary* options = nullptr;
+    av_dict_set(&options, "movflags", "+faststart", 0);
+    int res = avformat_write_header(output.format, &options);
+    av_dict_free(&options);
+    avcheck(res, "Write concat MP4 header");
+
+    std::vector<int64_t> last_dts(output.format->nb_streams, AV_NOPTS_VALUE);
+    auto packet = make_packet();
+    int64_t offset_us = 0;
+    int packets = 0;
+    for (auto& input : inputs) {
+        std::vector<int> map(input->format->nb_streams, -1);
+        for (size_t k = 0; k < input->streams.size(); ++k) map[input->streams[k]] = static_cast<int>(k);
+        // Each clip starts at its own first timestamp; it is moved to where the previous clip ended.
+        int64_t origin_us = input->format->start_time != AV_NOPTS_VALUE
+            ? av_rescale_q(input->format->start_time, AVRational{1, AV_TIME_BASE}, microseconds) : 0;
+        int64_t end_us = 0;
+        while (av_read_frame(input->format, packet.get()) >= 0) {
+            int in_idx = packet->stream_index;
+            if (in_idx < 0 || in_idx >= static_cast<int>(map.size()) || map[in_idx] < 0) { av_packet_unref(packet.get()); continue; }
+            AVStream* in_st = input->format->streams[in_idx];
+            AVStream* out_st = output.format->streams[map[in_idx]];
+            int64_t pts = packet->pts != AV_NOPTS_VALUE ? packet->pts : packet->dts;
+            int64_t dts = packet->dts != AV_NOPTS_VALUE ? packet->dts : packet->pts;
+            if (pts == AV_NOPTS_VALUE) { av_packet_unref(packet.get()); continue; }
+            int64_t pts_us = av_rescale_q(pts, in_st->time_base, microseconds) - origin_us;
+            int64_t dts_us = av_rescale_q(dts, in_st->time_base, microseconds) - origin_us;
+            int64_t duration_us = packet->duration > 0 ? av_rescale_q(packet->duration, in_st->time_base, microseconds) : 0;
+            end_us = std::max(end_us, pts_us + duration_us);
+            packet->pts = av_rescale_q(offset_us + pts_us, microseconds, out_st->time_base);
+            packet->dts = av_rescale_q(offset_us + dts_us, microseconds, out_st->time_base);
+            packet->duration = av_rescale_q(duration_us, microseconds, out_st->time_base);
+            packet->pos = -1;
+            packet->stream_index = map[in_idx];
+            write_monotonic(output.format, packet.get(), last_dts, "Write concatenated packet");
+            av_packet_unref(packet.get());
+            if (progress_cb && total_us > 0 && ++packets % 50 == 0 &&
+                progress_cb(user, std::clamp(static_cast<double>(offset_us + pts_us) / static_cast<double>(total_us), 0.0, 0.99)) != 0)
+                throw std::runtime_error("Concatenation cancelled by the user.");
+        }
+        offset_us += end_us;
+    }
+    avcheck(av_write_trailer(output.format), "Finalize concat MP4 trailer");
+    avcheck(avio_closep(&output.format->pb), "Flush concat output file");
+    output.committed = true;
+    if (progress_cb) progress_cb(user, 1.0);
+}
+
 } // namespace hr

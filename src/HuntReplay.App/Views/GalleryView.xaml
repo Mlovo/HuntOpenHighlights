@@ -535,6 +535,7 @@
                                   <ControlTemplate TargetType="ToggleButton">
                                     <Border x:Name="Chrome" Background="Transparent" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1" CornerRadius="4,4,0,0" Padding="6,7,6,7">
                                       <DockPanel>
+                                        <Button DockPanel.Dock="Right" Style="{DynamicResource QuietButton}" Padding="6,2" MinHeight="0" Margin="8,0,0,0" Focusable="False" Visibility="{Binding Name.CanJoin, Converter={StaticResource BoolVisibility}}" Command="{Binding DataContext.ConcatGroupCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Name}" ToolTip="{Binding [Concat.Button], Source={x:Static services:LocalizationService.Instance}}" AutomationProperties.Name="{Binding [Concat.Button], Source={x:Static services:LocalizationService.Instance}}"><TextBlock Text="&#xE71B;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="{DynamicResource Muted}"/></Button>
                                         <TextBlock x:Name="Chevron" DockPanel.Dock="Left" Text="&#xE76C;" FontFamily="Segoe MDL2 Assets" FontSize="10" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                         <TextBlock Text="{Binding Name.Title}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Text}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                                       </DockPanel>
@@ -556,9 +557,12 @@
                   <GroupStyle Panel="{StaticResource ListPanel}">
                     <GroupStyle.HeaderTemplate>
                       <DataTemplate>
+                        <DockPanel>
+                        <Button DockPanel.Dock="Right" Style="{DynamicResource QuietButton}" Padding="6,2" MinHeight="0" Margin="0,2,6,0" Focusable="False" Visibility="{Binding Name.CanJoin, Converter={StaticResource BoolVisibility}}" Command="{Binding DataContext.ConcatGroupCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Name}" ToolTip="{Binding [Concat.Button], Source={x:Static services:LocalizationService.Instance}}" AutomationProperties.Name="{Binding [Concat.Button], Source={x:Static services:LocalizationService.Instance}}"><TextBlock Text="&#xE71B;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="{DynamicResource Muted}"/></Button>
                         <TextBlock Margin="10,6,6,4" FontSize="11" TextTrimming="CharacterEllipsis">
                           <Run Text="{Binding Name.Title, Mode=OneWay}" Foreground="{DynamicResource Accent}"/><Run Text="   " /><Run Text="{Binding [Gallery.GroupClips], Source={x:Static services:LocalizationService.Instance}, Mode=OneWay}" Foreground="{DynamicResource Muted}"/><Run Text=" "/><Run Text="{Binding ItemCount, Mode=OneWay}" Foreground="{DynamicResource Muted}"/>
                         </TextBlock>
+                        </DockPanel>
                       </DataTemplate>
                     </GroupStyle.HeaderTemplate>
                   </GroupStyle>

@@ -16,6 +16,7 @@ void player_read_frame(hr_player*, uint8_t*, int32_t, int32_t, int32_t, int32_t*
 void player_preview(hr_player*, double, int32_t, uint8_t**, int32_t*, int32_t*, int32_t*);
 void player_set_volume(hr_player*, float);
 void trim(const wchar_t*, const wchar_t*, double, double, bool, hr_trim_progress_callback, void*);
+void concat(const wchar_t* const*, int32_t, const wchar_t*, hr_trim_progress_callback, void*);
 thread_local std::wstring last_error;
 template<typename F> int guard(F operation) noexcept {
     // Only FFmpeg warnings logged during this call may annotate its error, not one left over from an earlier call.
@@ -158,5 +159,13 @@ int HR_CALL hr_trim(const wchar_t* source_path,
             throw std::runtime_error("Missing source or target path arguments.");
         }
         hr::trim(source_path, target_path, start_seconds, end_seconds, accurate != 0, progress_cb, user);
+    });
+}
+int HR_CALL hr_concat(const wchar_t* const* source_paths, int32_t count, const wchar_t* target_path,
+                      hr_trim_progress_callback progress_cb, void* user) {
+    return hr::guard([&] {
+        if (!source_paths || !target_path || target_path[0] == L'\0') throw std::runtime_error("Missing concat paths.");
+        if (count < 2 || count > 500) throw std::runtime_error("Concatenation needs between 2 and 500 clips.");
+        hr::concat(source_paths, count, target_path, progress_cb, user);
     });
 }

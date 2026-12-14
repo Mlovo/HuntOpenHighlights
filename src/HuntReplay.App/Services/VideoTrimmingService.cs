@@ -125,6 +125,41 @@ public sealed class VideoTrimmingService
     }
 
     /// <summary>
+    /// Joins clips end to end into <paramref name="targetPath"/> by stream copy. Like a trim, the engine writes a
+    /// temporary file, so the target appears only when the whole join succeeded.
+    /// </summary>
+    public async Task ConcatAsync(IReadOnlyList<string> sourcePaths, string targetPath,
+        IProgress<double>? progress = null, CancellationToken cancellationToken = default)
+    {
+        if (sourcePaths.Count < 2) throw new ArgumentException(Text.Get("Concat.TooFew"), nameof(sourcePaths));
+        var sources = sourcePaths.Select(Path.GetFullPath).ToArray();
+        foreach (var source in sources)
+            if (!File.Exists(source)) throw new FileNotFoundException(Text.Get("Trim.SourceMissing"), source);
+        string fullTarget = Path.GetFullPath(targetPath);
+        await Task.Run(() =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            RuntimeAssets.EnsureLoaded();
+            NativeMethods.hr_trim_progress_callback callback = (_, value) =>
+            {
+                try { progress?.Report(Math.Clamp(value, 0.0, 1.0)); } catch { }
+                return cancellationToken.IsCancellationRequested ? 1 : 0;
+            };
+            string temp = fullTarget + "." + Guid.NewGuid().ToString("N")[..8] + ".partial.mp4";
+            try
+            {
+                int result;
+                try { result = NativeMethods.hr_concat(sources, sources.Length, temp, callback, IntPtr.Zero); }
+                finally { GC.KeepAlive(callback); }
+                cancellationToken.ThrowIfCancellationRequested();
+                NativeMethods.Check(result);
+                File.Move(temp, fullTarget);
+            }
+            finally { TryCleanupFile(temp); }
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// Generates a non-colliding default target path formatted as `<Source>_trimmed.mp4`.
     /// </summary>
     public static string GenerateDefaultTargetPath(string sourcePath)

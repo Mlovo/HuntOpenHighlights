@@ -307,6 +307,8 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
     public IRelayCommand RevealCommand { get; }
     public IRelayCommand OpenInPlayerCommand { get; }
     public IRelayCommand ToggleFavoriteCommand { get; }
+    public IRelayCommand ConcatGroupCommand { get; }
+    private bool joining;
     public IRelayCommand DiagnoseCommand { get; }
     public IRelayCommand SaveReportCommand { get; }
     public IRelayCommand InstallCommand { get; }
@@ -451,6 +453,7 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
         InstallCommand = Async(InstallAsync, () => !Busy);
         UninstallCommand = Async(UninstallAsync, () => !Busy);
         OpenLogsCommand = new RelayCommand(() => Safe(() => DesktopIntegration.OpenFolder(log.DirectoryPath)));
+        ConcatGroupCommand = new RelayCommand<object?>(async header => { try { await ConcatGroupAsync(header as ClipGroupHeader); } catch (Exception ex) { Error(ex); } });
         SelectRecentCommand = new RelayCommand<object?>(value => { if (value is ClipViewModel clip) { Page = "Gallery"; PreviewClip = clip; } });
         CheckUpdateCommand = Async(CheckUpdateManualAsync);
         InstallUpdateCommand = new RelayCommand(() => { if (updateDownload is { } download) download.Cancel(); else _ = InstallUpdateAsync(); });
@@ -776,6 +779,46 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
         RefreshFilter();
     }
 
+    /// <summary>
+    /// Joins the clips of a match or session, in recording order, into one MP4 in the clips folder. Fragments and
+    /// earlier edits are left out: they repeat moments already in the clips. The edit is filed with its first clip.
+    /// </summary>
+    private async Task ConcatGroupAsync(ClipGroupHeader? header)
+    {
+        if (header is null || joining) return;
+        var clips = Clips.Where(c => (c.MatchGroup == header || c.SessionGroup == header) && !ClipGrouping.IsDerived(c.Clip.Metadata))
+            .OrderBy(c => c.Clip.Metadata.CreatedAt).ToArray();
+        if (clips.Length < 2) { Message = Loc["Concat.TooFew"]; return; }
+        joining = true;
+        try
+        {
+            var library = Library();
+            var target = library.NewPath(recorder.Settings.Storage.FileNameTemplate, "MONTAGE", DateTimeOffset.Now);
+            Message = Loc.Format("Concat.Progress", 0);
+            var progress = new Progress<double>(p => Message = Loc.Format("Concat.Progress", (int)Math.Round(p * 100)));
+            await VideoTrimmingService.Instance.ConcatAsync(clips.Select(c => c.Clip.FullPath).ToArray(), target, progress);
+            // Each clip's markers move by the length of the clips before it, so the timeline still shows every event.
+            double offset = 0;
+            var markers = new List<EventMarker>();
+            foreach (var clip in clips)
+            {
+                markers.AddRange(clip.Clip.Metadata.Markers.Select(m => m with { Seconds = m.Seconds + offset }));
+                offset += clip.Clip.Metadata.DurationSeconds;
+            }
+            var edit = library.Register(target, new ClipMetadata
+            {
+                FileName = Path.GetFileName(target), EventTag = "MONTAGE", Events = ["MONTAGE"], SourceId = clips[0].Clip.Metadata.Id,
+                CreatedAt = DateTimeOffset.Now, DurationSeconds = offset, Encoder = "stream copy", Markers = markers.ToArray()
+            });
+            try { NativeCaptureEngine.SaveThumbnail(target, edit.ThumbnailPath); }
+            catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException) { }
+            await RefreshClipsAsync();
+            PreviewClip = Clips.FirstOrDefault(c => c.Clip.Metadata.Id == edit.Metadata.Id) ?? PreviewClip;
+            Message = Loc.Format("Concat.Saved", clips.Length, Path.GetFileName(target));
+        }
+        finally { joining = false; }
+    }
+
     private void RenameClip(ClipViewModel clip)
     {
         var dialog = new InputDialog(Loc["Dialog.RenameClip"], clip.FileName) { Owner = Application.Current.MainWindow };
@@ -1086,6 +1129,7 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
                 : session.Matches > 0
                 ? Loc.Format("Gallery.SessionHeader", GroupTimes(session, withDate: true), session.Matches)
                 : Loc.Format("Gallery.SessionHeaderNoMatches", GroupTimes(session, withDate: true)));
+            clip.SessionGroup.CanJoin = !session.Fragments;
             clip.MatchGroup = Header(match, () => match.Fragments ? Loc["Gallery.FragmentsMatchHeader"] : match.Number > 0
                 ? Loc.Format("Gallery.MatchHeader", match.Number, GroupTimes(match, withDate: false))
                 : Loc.Format("Gallery.ManualHeader", GroupTimes(match, withDate: false)));

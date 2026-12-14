@@ -43,6 +43,7 @@ internal sealed class ClipViewModel : ObservableObject
                 "HUNTER_KILLED" => loc["Event.HunterKilled"],
                 "PLAYER_DOWNED" => loc["Event.PlayerDowned"],
                 "MANUAL" => loc["Event.Manual"],
+                "MONTAGE" => loc["Event.Montage"],
                 _ => Clip.Metadata.EventTag.Replace('_', ' ')
             };
         }
@@ -110,5 +111,7 @@ internal sealed class ClipGroupHeader(string title, bool expanded = true, Action
 {
     private bool isExpanded = expanded;
     public string Title { get; } = title;
+    /// <summary>False for the Fragments run: it holds only copies, so there is nothing to join.</summary>
+    public bool CanJoin { get; set; } = true;
     public bool IsExpanded { get => isExpanded; set { if (SetProperty(ref isExpanded, value)) expandedChanged?.Invoke(value); } }
 }
