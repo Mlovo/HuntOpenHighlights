@@ -808,9 +808,28 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
     private void OnSaved(LibraryClip clip) => OnUi(async () =>
     {
         overlay.Notify(recorder.Settings.System, OverlayKind.Info, Loc["Overlay.ClipSaved"], clip.Metadata.FileName);
-        try { await RefreshClipsAsync(); DesktopIntegration.NotifySaved(recorder.Settings); Message = Loc.Format("Status.ClipSaved", clip.Metadata.FileName); }
+        try
+        {
+            if (string.Equals(Path.GetDirectoryName(clip.FullPath), Library().Root, StringComparison.OrdinalIgnoreCase)) await AddSavedClipAsync(clip);
+            else await RefreshClipsAsync(); // Saved under settings that changed since: list the current folder.
+            DesktopIntegration.NotifySaved(recorder.Settings); Message = Loc.Format("Status.ClipSaved", clip.Metadata.FileName);
+        }
         catch (Exception ex) { Error(ex); }
     });
+
+    // Runs on every kill during a match. A full refresh re-reads every record several times; only the new clip and
+    // what auto-cleanup deleted in the same pass changed. Maintenance runs on start, on Refresh and on a folder change.
+    private async Task AddSavedClipAsync(LibraryClip clip)
+    {
+        var paths = Clips.Select(c => c.Clip.FullPath).ToArray();
+        var gone = await Task.Run(() => paths.Where(p => !File.Exists(p)).ToHashSet(StringComparer.OrdinalIgnoreCase));
+        foreach (var stale in Clips.Where(c => gone.Contains(c.Clip.FullPath)).ToArray()) Clips.Remove(stale);
+        if (SelectedClip is { } selected && !Clips.Contains(selected)) SelectedClip = null;
+        if (PreviewClip is { } shown && !Clips.Contains(shown)) PreviewClip = null;
+        // A refresh that ran meanwhile may already list it.
+        if (!Clips.Any(c => c.Clip.Metadata.Id == clip.Metadata.Id)) Clips.Insert(0, new ClipViewModel(clip));
+        NotifyLibrary();
+    }
     private void OnUi(Action action)
     {
         if (!dispatcher.HasShutdownStarted && !stop.IsCancellationRequested) dispatcher.BeginInvoke(action);
