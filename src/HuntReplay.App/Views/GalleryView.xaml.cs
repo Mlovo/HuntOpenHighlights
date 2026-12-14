@@ -633,7 +633,10 @@ public partial class GalleryView : UserControl
         if (e.NewValue is false)
         {
             fullscreen?.Close();
-            Close();
+            // Close() cancels a fragment being saved: switching to another page must not throw that work away.
+            // Pause instead; the export finishes in the background and closes the player then (see SaveFragmentClick).
+            if (isExporting) { if (playing) PauseTrimPlayback(); }
+            else Close();
         }
         else if (e.NewValue is true)
         {
@@ -1265,6 +1268,7 @@ public partial class GalleryView : UserControl
                 TrimProgressPanel.Visibility = Visibility.Collapsed;
                 SetTrimControlsEnabled(true);
                 exportCts = null;
+                if (!IsVisible) Close(); // The page was left while saving: release the player now, as leaving it normally does.
             }
         }
     }
