@@ -404,6 +404,17 @@ public static partial class Program
                 True(probe.Duration >= 5.5 && probe.Duration <= 6.5);
             }));
 
+            Test("native concat mixes a separately recorded microphone and still copies the picture", () => InTemp(dir =>
+            {
+                string a = GenerateDualAudioClip(dir, "a.mp4", 3.0), b = GenerateDualAudioClip(dir, "b.mp4", 3.0);
+                string target = Path.Combine(dir, "joined.mp4");
+                Equal(0, NativeTrimInterop.hr_concat([a, b], [0, 0], [3, 3], 2, target, null, null, IntPtr.Zero));
+                var probe = ProbeMedia(target);
+                Equal(1, probe.AudioStreams.Count); Equal("aac", probe.AudioStreams[0]);
+                True(probe.VideoStreams.Contains("h264"));
+                True(probe.Duration >= 5.5 && probe.Duration <= 6.5);
+            }));
+
             Test("native trim source file is immutable across trims", () => InTemp(dir =>
             {
                 string source = GenerateSampleClip(dir, "immutable.mp4", 5.0, hasAudio: true);
