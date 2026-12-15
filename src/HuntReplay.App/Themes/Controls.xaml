@@ -1,26 +1,37 @@
-<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:views="clr-namespace:HuntReplay.App.Views" xmlns:controls="clr-namespace:HuntReplay.App.Controls">
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:views="clr-namespace:HuntReplay.App.Views" xmlns:controls="clr-namespace:HuntReplay.App.Controls" xmlns:sys="clr-namespace:System;assembly=mscorlib">
+  <!-- Type scale: every text size comes from here (icon glyphs keep their own sizes). -->
+  <sys:Double x:Key="TextCaption">10</sys:Double>
+  <sys:Double x:Key="TextSmall">11</sys:Double>
+  <sys:Double x:Key="TextBody">12</sys:Double>
+  <sys:Double x:Key="TextBase">13</sys:Double>
+  <sys:Double x:Key="TextSubtitle">16</sys:Double>
+  <sys:Double x:Key="TextTitle">18</sys:Double>
+  <sys:Double x:Key="TextHeadline">22</sys:Double>
+  <sys:Double x:Key="TextStat">26</sys:Double>
+  <sys:Double x:Key="TextDisplay">28</sys:Double>
+  <sys:Double x:Key="TextStatLarge">34</sys:Double>
   <!-- Shared styles and templates. Colors come from Palette.Dark.xaml / Palette.Light.xaml via DynamicResource,
        so switching theme swaps only the palette. -->
   <views:PageVisibilityConverter x:Key="PageVisibility"/>
   <views:PageSelectedConverter x:Key="PageSelected"/>
   <views:BoolVisibilityConverter x:Key="BoolVisibility"/>
   <views:StatusBrushConverter x:Key="StatusBrush"/>
-  <Style TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource Text}"/><Setter Property="FontFamily" Value="Segoe UI"/><Setter Property="FontSize" Value="13"/></Style>
-  <Style x:Key="Eyebrow" TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="FontSize" Value="10"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+  <Style TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource Text}"/><Setter Property="FontFamily" Value="Segoe UI"/><Setter Property="FontSize" Value="{DynamicResource TextBase}"/></Style>
+  <Style x:Key="Eyebrow" TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="FontSize" Value="{DynamicResource TextCaption}"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
   <Style x:Key="FieldLabel" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}"><Setter Property="Margin" Value="0,0,0,9"/></Style>
-  <Style x:Key="MutedText" TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="FontSize" Value="12"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="LineHeight" Value="20"/></Style>
-  <Style x:Key="SectionTitle" TargetType="TextBlock"><Setter Property="FontSize" Value="18"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Margin" Value="0,0,0,6"/></Style>
+  <Style x:Key="MutedText" TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="FontSize" Value="{DynamicResource TextBody}"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="LineHeight" Value="20"/></Style>
+  <Style x:Key="SectionTitle" TargetType="TextBlock"><Setter Property="FontSize" Value="{DynamicResource TextTitle}"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Margin" Value="0,0,0,6"/></Style>
   <Style x:Key="Card" TargetType="Border"><Setter Property="Background" Value="{DynamicResource Surface}"/><Setter Property="BorderBrush" Value="{DynamicResource Border}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="10"/><Setter Property="Padding" Value="22"/></Style>
   <Style TargetType="Button">
     <Setter Property="Background" Value="{DynamicResource SurfaceRaised}"/><Setter Property="Foreground" Value="{DynamicResource Text}"/>
     <Setter Property="BorderBrush" Value="{DynamicResource Border}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Padding" Value="17,10"/>
-    <Setter Property="FontSize" Value="12"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Cursor" Value="Hand"/><Setter Property="MinHeight" Value="38"/>
+    <Setter Property="FontSize" Value="{DynamicResource TextBody}"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Cursor" Value="Hand"/><Setter Property="MinHeight" Value="38"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
       <ControlTemplate.Resources>
         <Style TargetType="TextBlock">
           <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
           <Setter Property="FontFamily" Value="Segoe UI"/>
-          <Setter Property="FontSize" Value="12"/>
+          <Setter Property="FontSize" Value="{DynamicResource TextBody}"/>
           <Setter Property="FontWeight" Value="SemiBold"/>
         </Style>
       </ControlTemplate.Resources>
@@ -53,7 +64,7 @@
   </Style>
   <Style x:Key="QuietButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="Foreground" Value="{DynamicResource Muted}"/></Style>
   <Style x:Key="NavButton" TargetType="RadioButton">
-    <Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="Padding" Value="17,14"/><Setter Property="Margin" Value="0,3"/><Setter Property="FontSize" Value="13"/><Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="Padding" Value="17,14"/><Setter Property="Margin" Value="0,3"/><Setter Property="FontSize" Value="{DynamicResource TextBase}"/><Setter Property="Cursor" Value="Hand"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
       <Border x:Name="Chrome" Background="Transparent" CornerRadius="6" Padding="{TemplateBinding Padding}" BorderBrush="Transparent" BorderThickness="1"><ContentPresenter/></Border>
       <ControlTemplate.Triggers>
@@ -65,7 +76,7 @@
   </Style>
   <Style TargetType="TextBox">
     <Setter Property="Background" Value="{DynamicResource ControlBackground}"/><Setter Property="Foreground" Value="{DynamicResource Text}"/><Setter Property="CaretBrush" Value="{DynamicResource Accent}"/>
-    <Setter Property="BorderBrush" Value="{DynamicResource Border}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Padding" Value="12,10"/><Setter Property="FontSize" Value="12"/><Setter Property="MinHeight" Value="40"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource Border}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Padding" Value="12,10"/><Setter Property="FontSize" Value="{DynamicResource TextBody}"/><Setter Property="MinHeight" Value="40"/>
     <Setter Property="SelectionBrush" Value="{DynamicResource SelectionBackground}"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox">
       <Border x:Name="Chrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="5"><ScrollViewer x:Name="PART_ContentHost"/></Border>
@@ -77,7 +88,7 @@
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem"><Border x:Name="Item" Padding="{TemplateBinding Padding}" Background="Transparent"><ContentPresenter ContentTemplate="{TemplateBinding ContentTemplate}" ContentTemplateSelector="{TemplateBinding ContentTemplateSelector}" ContentStringFormat="{TemplateBinding ContentStringFormat}"/></Border><ControlTemplate.Triggers><Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Item" Property="Background" Value="{DynamicResource ListItemHighlight}"/></Trigger><Trigger Property="IsSelected" Value="True"><Setter Property="Foreground" Value="{DynamicResource Accent}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
   </Style>
   <Style TargetType="ComboBox">
-    <Setter Property="Background" Value="{DynamicResource ControlBackground}"/><Setter Property="Foreground" Value="{DynamicResource Text}"/><Setter Property="BorderBrush" Value="{DynamicResource Border}"/><Setter Property="FontSize" Value="12"/><Setter Property="MinHeight" Value="40"/><Setter Property="MaxDropDownHeight" Value="320"/>
+    <Setter Property="Background" Value="{DynamicResource ControlBackground}"/><Setter Property="Foreground" Value="{DynamicResource Text}"/><Setter Property="BorderBrush" Value="{DynamicResource Border}"/><Setter Property="FontSize" Value="{DynamicResource TextBody}"/><Setter Property="MinHeight" Value="40"/><Setter Property="MaxDropDownHeight" Value="320"/>
     <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBox">
       <Grid>
@@ -95,10 +106,10 @@
     </ControlTemplate></Setter.Value></Setter>
   </Style>
   <Style TargetType="CheckBox">
-    <Setter Property="Foreground" Value="{DynamicResource Text}"/><Setter Property="FontSize" Value="13"/><Setter Property="Margin" Value="0,8"/><Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="Foreground" Value="{DynamicResource Text}"/><Setter Property="FontSize" Value="{DynamicResource TextBase}"/><Setter Property="Margin" Value="0,8"/><Setter Property="Cursor" Value="Hand"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
       <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-        <Border x:Name="Box" Width="17" Height="17" Background="{DynamicResource ControlBackground}" BorderBrush="{DynamicResource CheckBoxBorder}" BorderThickness="1" CornerRadius="3" VerticalAlignment="Center"><TextBlock x:Name="Tick" Text="✓" Foreground="{DynamicResource CheckMarkForeground}" FontSize="13" HorizontalAlignment="Center" Visibility="Collapsed"/></Border>
+        <Border x:Name="Box" Width="17" Height="17" Background="{DynamicResource ControlBackground}" BorderBrush="{DynamicResource CheckBoxBorder}" BorderThickness="1" CornerRadius="3" VerticalAlignment="Center"><TextBlock x:Name="Tick" Text="✓" Foreground="{DynamicResource CheckMarkForeground}" FontSize="{DynamicResource TextBase}" HorizontalAlignment="Center" Visibility="Collapsed"/></Border>
         <ContentPresenter Grid.Column="1" Margin="9,0,0,0" VerticalAlignment="Center"/>
       </Grid><ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="Box" Property="Background" Value="{DynamicResource Accent}"/><Setter TargetName="Tick" Property="Visibility" Value="Visible"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource FocusOutline}"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger></ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
@@ -227,7 +238,7 @@
   <Style TargetType="TabItem">
     <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
     <Setter Property="Cursor" Value="Hand"/>
-    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="FontSize" Value="{DynamicResource TextBody}"/>
     <Setter Property="FontWeight" Value="SemiBold"/>
     <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
     <Setter Property="Background" Value="{DynamicResource SurfaceRaised}"/>

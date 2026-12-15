@@ -16,7 +16,7 @@
           <TextBlock Text="{Binding Loc[Video.EncoderHint]}" Style="{DynamicResource MutedText}" Margin="0,12,0,22"/>
           <Grid><TextBlock Text="{Binding Loc[Video.Bitrate]}"/><TextBlock HorizontalAlignment="Right" Foreground="{DynamicResource Accent}"><Run Text="{Binding Value, ElementName=Bitrate, StringFormat={}{0:F0}, Mode=OneWay}"/><Run Text=" "/><Run Text="{Binding Loc[Unit.Mbps], Mode=OneWay}"/></TextBlock></Grid>
           <Slider x:Name="Bitrate" Minimum="10" Maximum="80" Value="{Binding SettingsEdit.Video.BitrateMbps}"/>
-          <Grid Margin="0,0,0,24"><TextBlock FontSize="10" Foreground="{DynamicResource Muted}"><Run Text="10 "/><Run Text="{Binding Loc[Unit.Mbps], Mode=OneWay}"/></TextBlock><TextBlock HorizontalAlignment="Right" FontSize="10" Foreground="{DynamicResource Muted}"><Run Text="80 "/><Run Text="{Binding Loc[Unit.Mbps], Mode=OneWay}"/></TextBlock></Grid>
+          <Grid Margin="0,0,0,24"><TextBlock FontSize="{DynamicResource TextCaption}" Foreground="{DynamicResource Muted}"><Run Text="10 "/><Run Text="{Binding Loc[Unit.Mbps], Mode=OneWay}"/></TextBlock><TextBlock HorizontalAlignment="Right" FontSize="{DynamicResource TextCaption}" Foreground="{DynamicResource Muted}"><Run Text="80 "/><Run Text="{Binding Loc[Unit.Mbps], Mode=OneWay}"/></TextBlock></Grid>
           <TextBlock Text="{Binding Loc[Video.KeyframeInterval]}" Style="{DynamicResource FieldLabel}"/><ComboBox ItemsSource="{Binding GopLengths}" SelectedItem="{Binding SettingsEdit.Video.GopSeconds}" Width="190" HorizontalAlignment="Left"/>
           <TextBlock Text="{Binding Loc[Video.GopHint]}" Style="{DynamicResource MutedText}" Margin="0,12,0,0"/>
         </StackPanel></Border>

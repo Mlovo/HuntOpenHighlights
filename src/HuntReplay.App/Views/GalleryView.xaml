@@ -11,7 +11,7 @@
       </Style.Triggers>
     </Style>
     <Style x:Key="EventBadgeText" TargetType="TextBlock">
-      <Setter Property="Text" Value="{Binding EventLabel}"/><Setter Property="Foreground" Value="{DynamicResource EventText}"/><Setter Property="FontSize" Value="11"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+      <Setter Property="Text" Value="{Binding EventLabel}"/><Setter Property="Foreground" Value="{DynamicResource EventText}"/><Setter Property="FontSize" Value="{DynamicResource TextSmall}"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/>
     </Style>
     <!-- Square icon button used across the player and the cards. Glyphs set their own font, the implicit TextBlock style sets Segoe UI. -->
     <Style x:Key="IconButton" TargetType="Button" BasedOn="{StaticResource QuietButton}">
@@ -41,9 +41,9 @@
     </Style>
     <!-- Filter chips and the view toggle. -->
     <Style x:Key="Chip" TargetType="ToggleButton">
-      <Setter Property="Foreground" Value="{DynamicResource Text}"/><Setter Property="FontSize" Value="12"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="0,0,6,6"/><Setter Property="Padding" Value="11,0"/><Setter Property="Height" Value="34"/>
+      <Setter Property="Foreground" Value="{DynamicResource Text}"/><Setter Property="FontSize" Value="{DynamicResource TextBody}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="0,0,6,6"/><Setter Property="Padding" Value="11,0"/><Setter Property="Height" Value="34"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleButton">
-        <ControlTemplate.Resources><Style TargetType="TextBlock"><Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"/><Setter Property="FontSize" Value="12"/></Style></ControlTemplate.Resources>
+        <ControlTemplate.Resources><Style TargetType="TextBlock"><Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"/><Setter Property="FontSize" Value="{DynamicResource TextBody}"/></Style></ControlTemplate.Resources>
         <Border x:Name="Chrome" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="6" Padding="{TemplateBinding Padding}"><ContentPresenter VerticalAlignment="Center"/></Border>
         <ControlTemplate.Triggers>
           <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SurfaceRaised}"/></Trigger>
@@ -52,14 +52,14 @@
         </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
-    <Style x:Key="ChipCount" TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="Margin" Value="7,0,0,0"/><Setter Property="FontSize" Value="11"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
+    <Style x:Key="ChipCount" TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="Margin" Value="7,0,0,0"/><Setter Property="FontSize" Value="{DynamicResource TextSmall}"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
     <Style x:Key="ViewToggle" TargetType="RadioButton" BasedOn="{StaticResource Chip}">
       <Setter Property="Width" Value="36"/><Setter Property="Padding" Value="0"/><Setter Property="Margin" Value="6,0,0,0"/><Setter Property="Foreground" Value="{DynamicResource Muted}"/>
       <Setter Property="ContentTemplate"><Setter.Value><DataTemplate><TextBlock Text="{Binding}" FontFamily="Segoe MDL2 Assets" FontSize="14" HorizontalAlignment="Center" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Control}}"/></DataTemplate></Setter.Value></Setter>
     </Style>
     <!-- Keyboard key caps in the selection bar hints. -->
     <Style x:Key="KeyCap" TargetType="Border"><Setter Property="BorderBrush" Value="{DynamicResource Border}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="4"/><Setter Property="Padding" Value="6,2"/><Setter Property="Margin" Value="6,0,18,0"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
-    <Style x:Key="KeyCapText" TargetType="TextBlock"><Setter Property="FontSize" Value="10"/><Setter Property="Foreground" Value="{DynamicResource Text}"/></Style>
+    <Style x:Key="KeyCapText" TargetType="TextBlock"><Setter Property="FontSize" Value="{DynamicResource TextCaption}"/><Setter Property="Foreground" Value="{DynamicResource Text}"/></Style>
     <!-- Square selection box on the list cards. -->
     <Style x:Key="SquareCheck" TargetType="CheckBox">
       <Setter Property="Focusable" Value="False"/><Setter Property="Cursor" Value="Hand"/><Setter Property="VerticalAlignment" Value="Center"/>
@@ -123,7 +123,7 @@
           <Border Background="{DynamicResource PlayerBackground}" CornerRadius="6"/>
           <Border CornerRadius="6"><Border.Background><ImageBrush ImageSource="{Binding Thumbnail}" Stretch="UniformToFill"/></Border.Background></Border>
           <Border Background="#B30C1013" CornerRadius="4" Padding="5,2" Margin="5" HorizontalAlignment="Right" VerticalAlignment="Bottom">
-            <TextBlock Text="{Binding Duration}" FontSize="10" FontWeight="SemiBold" Foreground="#FFFFFF"/>
+            <TextBlock Text="{Binding Duration}" FontSize="{DynamicResource TextCaption}" FontWeight="SemiBold" Foreground="#FFFFFF"/>
           </Border>
           <!-- Copy for sharing, on the thumbnail so the card text keeps its width. -->
           <Button Style="{StaticResource CopyOverlay}" Margin="5"/>
@@ -136,10 +136,10 @@
         <StackPanel Grid.Column="2" Margin="14,0,8,0" VerticalAlignment="Center">
           <!-- No horizontal StackPanel around it: that gave the badge unlimited width, so a long label was cut off instead of ending in an ellipsis. -->
           <Border Style="{StaticResource EventBadge}" ToolTip="{Binding EventLabel}"><TextBlock Style="{StaticResource EventBadgeText}"/></Border>
-          <TextBlock Text="{Binding CustomName}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,5,0,0" ToolTip="{Binding FileName}">
+          <TextBlock Text="{Binding CustomName}" FontSize="{DynamicResource TextBody}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,5,0,0" ToolTip="{Binding FileName}">
             <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding CustomName}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
           </TextBlock>
-          <TextBlock Text="{Binding When}" FontSize="12" Foreground="{DynamicResource Muted}" Margin="0,6,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding FileName}"/>
+          <TextBlock Text="{Binding When}" FontSize="{DynamicResource TextBody}" Foreground="{DynamicResource Muted}" Margin="0,6,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding FileName}"/>
         </StackPanel>
         <Button Grid.Column="3" Style="{StaticResource FavoriteStar}" Command="{Binding DataContext.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}" Focusable="False"/>
         <Button Grid.Column="4" Style="{StaticResource GlyphButton}" Content="&#xE712;" Foreground="{DynamicResource Muted}" Focusable="False" Click="CardMoreClick" ToolTip="{Binding [Gallery.MoreActions], Source={x:Static services:LocalizationService.Instance}}" AutomationProperties.Name="{Binding [Gallery.MoreActions], Source={x:Static services:LocalizationService.Instance}}"/>
@@ -156,11 +156,11 @@
           <Border Background="#B30C1013" CornerRadius="4" Padding="6,3" Margin="9" HorizontalAlignment="Right" VerticalAlignment="Top" Visibility="{Binding IsPreviewing, Converter={StaticResource BoolVisibility}}">
             <StackPanel Orientation="Horizontal">
               <Ellipse Width="6" Height="6" Fill="{DynamicResource Accent}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-              <TextBlock Text="{Binding [Gallery.NowPlaying], Source={x:Static services:LocalizationService.Instance}}" FontSize="10" FontWeight="SemiBold" Foreground="#FFFFFF"/>
+              <TextBlock Text="{Binding [Gallery.NowPlaying], Source={x:Static services:LocalizationService.Instance}}" FontSize="{DynamicResource TextCaption}" FontWeight="SemiBold" Foreground="#FFFFFF"/>
             </StackPanel>
           </Border>
           <Border Background="#B30C1013" CornerRadius="4" Padding="6,3" Margin="9" HorizontalAlignment="Right" VerticalAlignment="Bottom">
-            <TextBlock Text="{Binding Duration}" FontSize="10" FontWeight="SemiBold" Foreground="#FFFFFF"/>
+            <TextBlock Text="{Binding Duration}" FontSize="{DynamicResource TextCaption}" FontWeight="SemiBold" Foreground="#FFFFFF"/>
           </Border>
           <Button>
             <Button.Style>
@@ -185,7 +185,7 @@
         </Grid>
         <Grid Margin="11,4,4,4">
           <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-          <TextBlock Text="{Binding When}" FontSize="12" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding FileName}"/>
+          <TextBlock Text="{Binding When}" FontSize="{DynamicResource TextBody}" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding FileName}"/>
           <Button Grid.Column="1" Style="{StaticResource FavoriteStar}" Width="30" Height="30" Command="{Binding DataContext.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}" Focusable="False"/>
           <Button Grid.Column="2" Style="{StaticResource GlyphButton}" Width="30" Height="30" Content="&#xE712;" Foreground="{DynamicResource Muted}" Focusable="False" Click="CardMoreClick" ToolTip="{Binding [Gallery.MoreActions], Source={x:Static services:LocalizationService.Instance}}" AutomationProperties.Name="{Binding [Gallery.MoreActions], Source={x:Static services:LocalizationService.Instance}}"/>
         </Grid>
@@ -203,8 +203,8 @@
     <Grid Grid.Row="0" Margin="0,0,0,16">
       <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
       <StackPanel VerticalAlignment="Center">
-        <TextBlock Text="{Binding Loc[Gallery.Title]}" FontSize="22" FontWeight="SemiBold"/>
-        <TextBlock Text="{Binding LibrarySummary}" Foreground="{DynamicResource Muted}" FontSize="13" Margin="0,4,0,0"/>
+        <TextBlock Text="{Binding Loc[Gallery.Title]}" FontSize="{DynamicResource TextHeadline}" FontWeight="SemiBold"/>
+        <TextBlock Text="{Binding LibrarySummary}" Foreground="{DynamicResource Muted}" FontSize="{DynamicResource TextBase}" Margin="0,4,0,0"/>
       </StackPanel>
       <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
         <Button Command="{Binding RefreshCommand}" Margin="0,0,8,0" Padding="14,0" MinHeight="36" ToolTip="{Binding Loc[Gallery.RefreshTooltip]}">
@@ -255,7 +255,7 @@
                 <Image x:Name="PlayerImage" Stretch="Uniform" RenderOptions.BitmapScalingMode="Linear"/>
                 <StackPanel x:Name="PlayerHint" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
                   <TextBlock Text="&#xE714;" FontFamily="Segoe MDL2 Assets" FontSize="36" Foreground="{DynamicResource Muted}" HorizontalAlignment="Center" Margin="0,0,0,12" Opacity="0.6"/>
-                  <TextBlock x:Name="PlayerHintText" Text="{Binding Loc[Gallery.SelectClipHint]}" Foreground="{DynamicResource Muted}" HorizontalAlignment="Center" FontSize="14" FontWeight="SemiBold"/>
+                  <TextBlock x:Name="PlayerHintText" Text="{Binding Loc[Gallery.SelectClipHint]}" Foreground="{DynamicResource Muted}" HorizontalAlignment="Center" FontSize="{DynamicResource TextSubtitle}" FontWeight="SemiBold"/>
                 </StackPanel>
               </Grid>
             </Border>
@@ -272,7 +272,7 @@
                       <Border CornerRadius="4" ClipToBounds="True" Background="{DynamicResource PlayerPlaceholder}" Height="96">
                         <Image x:Name="PreviewThumb" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="Linear"/>
                       </Border>
-                      <TextBlock x:Name="PreviewTime" Text="00:00" FontFamily="Consolas" FontSize="11" Foreground="{DynamicResource Accent}" HorizontalAlignment="Center" Margin="0,5,0,2"/>
+                      <TextBlock x:Name="PreviewTime" Text="00:00" FontFamily="Consolas" FontSize="{DynamicResource TextSmall}" Foreground="{DynamicResource Accent}" HorizontalAlignment="Center" Margin="0,5,0,2"/>
                     </StackPanel>
                   </Border>
                 </Canvas>
@@ -324,7 +324,7 @@
                       <Slider x:Name="VolumeSlider" Width="84" Margin="4,0,0,0" Style="{DynamicResource PlayerSlider}" Minimum="0" Maximum="1" Value="1" SmallChange="0.05" LargeChange="0.1" ValueChanged="VolumeChanged" PreviewMouseWheel="VolumeMouseWheel" ToolTip="100%"/>
                     </StackPanel>
 
-                    <TextBlock x:Name="PositionText" Grid.Column="4" Text="00:00 / 00:00" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0,6,0"/>
+                    <TextBlock x:Name="PositionText" Grid.Column="4" Text="00:00 / 00:00" FontSize="{DynamicResource TextBase}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0,6,0"/>
 
                     <!-- Stars the clip in the player, in step with its card. -->
                     <Button Grid.Column="5" Style="{StaticResource FavoriteStar}" DataContext="{Binding PreviewClip}" Command="{Binding DataContext.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Margin="4,0,0,0"/>
@@ -342,6 +342,7 @@
                       <MenuItem Header="{Binding Loc[Gallery.TrimVideo]}" Command="{Binding TrimCommand}" CommandParameter="{Binding PreviewClip}"/>
                       <MenuItem Header="{Binding Loc[Gallery.Rename]}" Command="{Binding RenameCommand}" CommandParameter="{Binding PreviewClip}"/>
                       <MenuItem Header="{Binding Loc[Share.CopyMenu]}" Command="{Binding CopyClipCommand}" CommandParameter="{Binding PreviewClip}"/>
+                      <MenuItem Header="{Binding Loc[Share.DiscordMenu]}" Command="{Binding CopyForDiscordCommand}" CommandParameter="{Binding PreviewClip}"/>
                       <MenuItem Header="{Binding Loc[Gallery.Reveal]}" Command="{Binding RevealCommand}" CommandParameter="{Binding PreviewClip}"/>
                       <MenuItem Header="{Binding Loc[Gallery.OpenInPlayer]}" Command="{Binding OpenInPlayerCommand}" CommandParameter="{Binding PreviewClip}"/>
                       <Separator/>
@@ -370,17 +371,17 @@
                         <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                           <TextBlock x:Name="TrimStartLabel" Text="{Binding Loc[Gallery.TrimStart]}" Style="{DynamicResource Eyebrow}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                           <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="4" Padding="6,3" Margin="0,0,6,0">
-                            <TextBlock x:Name="TrimStartText" Text="00:00" FontFamily="Consolas" FontSize="11" Foreground="{DynamicResource Accent}" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="TrimStartText" Text="00:00" FontFamily="Consolas" FontSize="{DynamicResource TextSmall}" Foreground="{DynamicResource Accent}" VerticalAlignment="Center"/>
                           </Border>
-                          <Button x:Name="StepStartMinusButton" Content="-0.1s" Click="StepStartMinusClick" ToolTip="-0.1 s" Padding="5,3" MinHeight="26" FontSize="10" Margin="0,0,3,0"/>
-                          <Button x:Name="StepStartPlusButton" Content="+0.1s" Click="StepStartPlusClick" ToolTip="+0.1 s" Padding="5,3" MinHeight="26" FontSize="10" Margin="0,0,8,0"/>
-                          <Button x:Name="JumpStartButton" Click="JumpStartClick" ToolTip="{Binding Loc[Gallery.JumpStartTooltip]}" Padding="8,3" MinHeight="26" FontSize="11" Margin="0,0,4,0">
+                          <Button x:Name="StepStartMinusButton" Content="-0.1s" Click="StepStartMinusClick" ToolTip="-0.1 s" Padding="5,3" MinHeight="26" FontSize="{DynamicResource TextCaption}" Margin="0,0,3,0"/>
+                          <Button x:Name="StepStartPlusButton" Content="+0.1s" Click="StepStartPlusClick" ToolTip="+0.1 s" Padding="5,3" MinHeight="26" FontSize="{DynamicResource TextCaption}" Margin="0,0,8,0"/>
+                          <Button x:Name="JumpStartButton" Click="JumpStartClick" ToolTip="{Binding Loc[Gallery.JumpStartTooltip]}" Padding="8,3" MinHeight="26" FontSize="{DynamicResource TextSmall}" Margin="0,0,4,0">
                             <StackPanel Orientation="Horizontal">
                               <TextBlock Text="&#xE892;" FontFamily="Segoe MDL2 Assets" FontSize="10" VerticalAlignment="Center" Margin="0,0,5,0"/>
                               <TextBlock x:Name="JumpStartText" Text="{Binding Loc[Gallery.JumpStart]}" VerticalAlignment="Center"/>
                             </StackPanel>
                           </Button>
-                          <Button x:Name="MarkInButton" Click="MarkInClick" ToolTip="{Binding Loc[Gallery.MarkInTooltip]}" Padding="8,3" MinHeight="26" FontSize="11">
+                          <Button x:Name="MarkInButton" Click="MarkInClick" ToolTip="{Binding Loc[Gallery.MarkInTooltip]}" Padding="8,3" MinHeight="26" FontSize="{DynamicResource TextSmall}">
                             <StackPanel Orientation="Horizontal">
                               <TextBlock Text="&#xE71B;" FontFamily="Segoe MDL2 Assets" FontSize="10" VerticalAlignment="Center" Margin="0,0,5,0"/>
                               <TextBlock x:Name="MarkInText" Text="{Binding Loc[Gallery.MarkIn]}" VerticalAlignment="Center"/>
@@ -390,22 +391,22 @@
 
                         <!-- Group 2: End Boundary Controls -->
                         <StackPanel x:Name="TrimEndControls" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                          <Button x:Name="MarkOutButton" Click="MarkOutClick" ToolTip="{Binding Loc[Gallery.MarkOutTooltip]}" Padding="8,3" MinHeight="26" FontSize="11" Margin="0,0,4,0">
+                          <Button x:Name="MarkOutButton" Click="MarkOutClick" ToolTip="{Binding Loc[Gallery.MarkOutTooltip]}" Padding="8,3" MinHeight="26" FontSize="{DynamicResource TextSmall}" Margin="0,0,4,0">
                             <StackPanel Orientation="Horizontal">
                               <TextBlock Text="&#xE71B;" FontFamily="Segoe MDL2 Assets" FontSize="10" VerticalAlignment="Center" Margin="0,0,5,0"/>
                               <TextBlock x:Name="MarkOutText" Text="{Binding Loc[Gallery.MarkOut]}" VerticalAlignment="Center"/>
                             </StackPanel>
                           </Button>
-                          <Button x:Name="JumpEndButton" Click="JumpEndClick" ToolTip="{Binding Loc[Gallery.JumpEndTooltip]}" Padding="8,3" MinHeight="26" FontSize="11" Margin="0,0,8,0">
+                          <Button x:Name="JumpEndButton" Click="JumpEndClick" ToolTip="{Binding Loc[Gallery.JumpEndTooltip]}" Padding="8,3" MinHeight="26" FontSize="{DynamicResource TextSmall}" Margin="0,0,8,0">
                             <StackPanel Orientation="Horizontal">
                               <TextBlock x:Name="JumpEndText" Text="{Binding Loc[Gallery.JumpEnd]}" VerticalAlignment="Center" Margin="0,0,5,0"/>
                               <TextBlock Text="&#xE893;" FontFamily="Segoe MDL2 Assets" FontSize="10" VerticalAlignment="Center"/>
                             </StackPanel>
                           </Button>
-                          <Button x:Name="StepEndMinusButton" Content="-0.1s" Click="StepEndMinusClick" ToolTip="-0.1 s" Padding="5,3" MinHeight="26" FontSize="10" Margin="0,0,3,0"/>
-                          <Button x:Name="StepEndPlusButton" Content="+0.1s" Click="StepEndPlusClick" ToolTip="+0.1 s" Padding="5,3" MinHeight="26" FontSize="10" Margin="0,0,6,0"/>
+                          <Button x:Name="StepEndMinusButton" Content="-0.1s" Click="StepEndMinusClick" ToolTip="-0.1 s" Padding="5,3" MinHeight="26" FontSize="{DynamicResource TextCaption}" Margin="0,0,3,0"/>
+                          <Button x:Name="StepEndPlusButton" Content="+0.1s" Click="StepEndPlusClick" ToolTip="+0.1 s" Padding="5,3" MinHeight="26" FontSize="{DynamicResource TextCaption}" Margin="0,0,6,0"/>
                           <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="4" Padding="6,3" Margin="0,0,6,0">
-                            <TextBlock x:Name="TrimEndText" Text="00:00" FontFamily="Consolas" FontSize="11" Foreground="{DynamicResource Accent}" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="TrimEndText" Text="00:00" FontFamily="Consolas" FontSize="{DynamicResource TextSmall}" Foreground="{DynamicResource Accent}" VerticalAlignment="Center"/>
                           </Border>
                           <TextBlock x:Name="TrimEndLabel" Text="{Binding Loc[Gallery.TrimEnd]}" Style="{DynamicResource Eyebrow}" VerticalAlignment="Center"/>
                         </StackPanel>
@@ -424,7 +425,7 @@
 
                         <!-- Preview & Duration Badge -->
                         <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                          <Button x:Name="PreviewRangeButton" Click="PreviewRangeClick" ToolTip="{Binding Loc[Gallery.PreviewTooltip]}" Padding="10,4" MinHeight="28" FontSize="11" Margin="0,0,10,0">
+                          <Button x:Name="PreviewRangeButton" Click="PreviewRangeClick" ToolTip="{Binding Loc[Gallery.PreviewTooltip]}" Padding="10,4" MinHeight="28" FontSize="{DynamicResource TextSmall}" Margin="0,0,10,0">
                             <StackPanel Orientation="Horizontal">
                               <TextBlock x:Name="PreviewRangeIcon" Text="&#xE768;" FontFamily="Segoe MDL2 Assets" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0"/>
                               <TextBlock x:Name="PreviewRangeText" VerticalAlignment="Center"/>
@@ -432,16 +433,16 @@
                           </Button>
                           <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Accent}" BorderThickness="1" CornerRadius="4" Padding="8,3">
                             <StackPanel Orientation="Horizontal">
-                              <TextBlock x:Name="TrimDurationLabel" Text="{Binding Loc[Gallery.TrimDuration]}" FontSize="10" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                              <TextBlock x:Name="TrimDurationText" Text="00:00" FontFamily="Consolas" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" VerticalAlignment="Center"/>
+                              <TextBlock x:Name="TrimDurationLabel" Text="{Binding Loc[Gallery.TrimDuration]}" FontSize="{DynamicResource TextCaption}" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                              <TextBlock x:Name="TrimDurationText" Text="00:00" FontFamily="Consolas" FontSize="{DynamicResource TextSmall}" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" VerticalAlignment="Center"/>
                             </StackPanel>
                           </Border>
                         </StackPanel>
 
                         <!-- Save & Cancel Actions -->
                         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                          <Button x:Name="SaveFragmentButton" Content="{Binding Loc[Gallery.SaveFragment]}" Style="{DynamicResource PrimaryButton}" Click="SaveFragmentClick" Padding="14,5" MinHeight="28" FontSize="11" Margin="0,0,8,0"/>
-                          <Button x:Name="CancelTrimButton" Content="{Binding Loc[Common.Cancel]}" Style="{DynamicResource QuietButton}" Click="CancelTrimClick" Padding="12,5" MinHeight="28" FontSize="11"/>
+                          <Button x:Name="SaveFragmentButton" Content="{Binding Loc[Gallery.SaveFragment]}" Style="{DynamicResource PrimaryButton}" Click="SaveFragmentClick" Padding="14,5" MinHeight="28" FontSize="{DynamicResource TextSmall}" Margin="0,0,8,0"/>
+                          <Button x:Name="CancelTrimButton" Content="{Binding Loc[Common.Cancel]}" Style="{DynamicResource QuietButton}" Click="CancelTrimClick" Padding="12,5" MinHeight="28" FontSize="{DynamicResource TextSmall}"/>
                         </StackPanel>
                       </Grid>
 
@@ -453,10 +454,10 @@
                           <ColumnDefinition Width="Auto"/>
                           <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock x:Name="TrimProgressStatus" Foreground="{DynamicResource Accent}" FontSize="11" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                        <TextBlock x:Name="TrimProgressStatus" Foreground="{DynamicResource Accent}" FontSize="{DynamicResource TextSmall}" VerticalAlignment="Center" Margin="0,0,12,0"/>
                         <ProgressBar x:Name="TrimProgressBar" Grid.Column="1" Height="6" Minimum="0" Maximum="100" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                        <TextBlock x:Name="TrimProgressPercent" Grid.Column="2" Text="0%" FontFamily="Consolas" FontSize="11" Foreground="{DynamicResource Text}" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                        <Button x:Name="CancelExportButton" Grid.Column="3" Click="CancelExportClick" Padding="10,3" MinHeight="24" FontSize="10"/>
+                        <TextBlock x:Name="TrimProgressPercent" Grid.Column="2" Text="0%" FontFamily="Consolas" FontSize="{DynamicResource TextSmall}" Foreground="{DynamicResource Text}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                        <Button x:Name="CancelExportButton" Grid.Column="3" Click="CancelExportClick" Padding="10,3" MinHeight="24" FontSize="{DynamicResource TextCaption}"/>
                       </Grid>
                     </StackPanel>
                   </Border>
@@ -486,8 +487,8 @@
               </Grid.ColumnDefinitions>
               <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource Muted}" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
               <Grid Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
-                <TextBox x:Name="SearchBox" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" Background="Transparent" BorderThickness="0" Padding="0" Margin="0" MinHeight="0" FontSize="13" Foreground="{DynamicResource Text}" CaretBrush="{DynamicResource Accent}" AutomationProperties.Name="{Binding Loc[Gallery.SearchName]}"/>
-                <TextBlock Text="{Binding Loc[Gallery.SearchPlaceholder]}" Foreground="{DynamicResource Muted}" FontSize="13" VerticalAlignment="Center" Margin="2,0,0,0" IsHitTestVisible="False" TextTrimming="CharacterEllipsis">
+                <TextBox x:Name="SearchBox" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" Background="Transparent" BorderThickness="0" Padding="0" Margin="0" MinHeight="0" FontSize="{DynamicResource TextBase}" Foreground="{DynamicResource Text}" CaretBrush="{DynamicResource Accent}" AutomationProperties.Name="{Binding Loc[Gallery.SearchName]}"/>
+                <TextBlock Text="{Binding Loc[Gallery.SearchPlaceholder]}" Foreground="{DynamicResource Muted}" FontSize="{DynamicResource TextBase}" VerticalAlignment="Center" Margin="2,0,0,0" IsHitTestVisible="False" TextTrimming="CharacterEllipsis">
                   <TextBlock.Style>
                     <Style TargetType="TextBlock">
                       <Setter Property="Visibility" Value="Collapsed"/>
@@ -535,12 +536,12 @@
           <Border Grid.Row="2" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="10" Padding="6">
             <Grid>
               <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="20,40" Visibility="{Binding HasClips, Converter={StaticResource BoolVisibility}, ConverterParameter=Invert}">
-                <TextBlock Text="{Binding Loc[Gallery.EmptyTitle]}" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding Loc[Gallery.EmptyTitle]}" FontSize="{DynamicResource TextTitle}" FontWeight="SemiBold" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
                 <TextBlock Text="{Binding Loc[Gallery.EmptyDesc]}" Style="{DynamicResource MutedText}" Margin="0,10,0,0" TextAlignment="Center"/>
               </StackPanel>
               <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="20,40" Visibility="{Binding IsFilteredEmpty, Converter={StaticResource BoolVisibility}}">
                 <TextBlock Text="&#xE734;" FontFamily="Segoe MDL2 Assets" FontSize="26" Foreground="{DynamicResource Muted}" HorizontalAlignment="Center" Margin="0,0,0,12"/>
-                <TextBlock Text="{Binding FilteredEmptyTitle}" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding FilteredEmptyTitle}" FontSize="{DynamicResource TextSubtitle}" FontWeight="SemiBold" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
                 <TextBlock Text="{Binding FilteredEmptyDesc}" Style="{DynamicResource MutedText}" Margin="0,8,0,0" TextAlignment="Center"/>
               </StackPanel>
               <ListBox x:Name="ClipList" ItemsSource="{Binding FilteredClips}" SelectedItem="{Binding SelectedClip}" SelectionMode="Extended" SelectionChanged="SelectionChanged" PreviewKeyDown="ClipListKeyDown" PreviewMouseWheel="ClipListMouseWheel" ContextMenuOpening="ClipListContextMenuOpening"
@@ -563,9 +564,9 @@
                                   <ControlTemplate TargetType="ToggleButton">
                                     <Border x:Name="Chrome" Background="Transparent" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1" CornerRadius="4,4,0,0" Padding="6,7,6,7">
                                       <DockPanel>
-                                        <Button DockPanel.Dock="Right" Style="{DynamicResource QuietButton}" Padding="8,3" MinHeight="0" Margin="8,0,0,0" Focusable="False" Visibility="{Binding Name.CanJoin, Converter={StaticResource BoolVisibility}}" Command="{Binding DataContext.ConcatGroupCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Name}" ToolTip="{Binding [Concat.Button], Source={x:Static services:LocalizationService.Instance}}" AutomationProperties.Name="{Binding [Concat.Button], Source={x:Static services:LocalizationService.Instance}}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE714;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" Margin="0,0,6,0"/><TextBlock Text="{Binding [Concat.Short], Source={x:Static services:LocalizationService.Instance}}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" VerticalAlignment="Center"/></StackPanel></Button><Button DockPanel.Dock="Right" Style="{DynamicResource QuietButton}" Padding="8,3" MinHeight="0" Margin="4,0,0,0" Focusable="False" Visibility="{Binding Name.CanJoin, Converter={StaticResource BoolVisibility}}" Command="{Binding DataContext.ReelGroupCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Name}" ToolTip="{Binding [Reel.Button], Source={x:Static services:LocalizationService.Instance}}" AutomationProperties.Name="{Binding [Reel.Button], Source={x:Static services:LocalizationService.Instance}}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8EA;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" Margin="0,0,5,0"/><TextBlock Text="9:16" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" VerticalAlignment="Center"/></StackPanel></Button>
+                                        <Button DockPanel.Dock="Right" Style="{DynamicResource QuietButton}" Padding="8,3" MinHeight="0" Margin="8,0,0,0" Focusable="False" Visibility="{Binding Name.CanJoin, Converter={StaticResource BoolVisibility}}" Command="{Binding DataContext.ConcatGroupCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Name}" ToolTip="{Binding [Concat.Button], Source={x:Static services:LocalizationService.Instance}}" AutomationProperties.Name="{Binding [Concat.Button], Source={x:Static services:LocalizationService.Instance}}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE714;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" Margin="0,0,6,0"/><TextBlock Text="{Binding [Concat.Short], Source={x:Static services:LocalizationService.Instance}}" FontSize="{DynamicResource TextSmall}" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" VerticalAlignment="Center"/></StackPanel></Button><Button DockPanel.Dock="Right" Style="{DynamicResource QuietButton}" Padding="8,3" MinHeight="0" Margin="4,0,0,0" Focusable="False" Visibility="{Binding Name.CanJoin, Converter={StaticResource BoolVisibility}}" Command="{Binding DataContext.ReelGroupCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Name}" ToolTip="{Binding [Reel.Button], Source={x:Static services:LocalizationService.Instance}}" AutomationProperties.Name="{Binding [Reel.Button], Source={x:Static services:LocalizationService.Instance}}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8EA;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" Margin="0,0,5,0"/><TextBlock Text="9:16" FontSize="{DynamicResource TextSmall}" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" VerticalAlignment="Center"/></StackPanel></Button>
                                         <TextBlock x:Name="Chevron" DockPanel.Dock="Left" Text="&#xE76C;" FontFamily="Segoe MDL2 Assets" FontSize="10" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                        <TextBlock Text="{Binding Name.Title}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Text}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding Name.Title}" FontSize="{DynamicResource TextBody}" FontWeight="SemiBold" Foreground="{DynamicResource Text}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                                       </DockPanel>
                                     </Border>
                                     <ControlTemplate.Triggers>
@@ -586,8 +587,8 @@
                     <GroupStyle.HeaderTemplate>
                       <DataTemplate>
                         <DockPanel>
-                        <Button DockPanel.Dock="Right" Style="{DynamicResource QuietButton}" Padding="8,3" MinHeight="0" Margin="0,2,6,0" Focusable="False" Visibility="{Binding Name.CanJoin, Converter={StaticResource BoolVisibility}}" Command="{Binding DataContext.ConcatGroupCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Name}" ToolTip="{Binding [Concat.Button], Source={x:Static services:LocalizationService.Instance}}" AutomationProperties.Name="{Binding [Concat.Button], Source={x:Static services:LocalizationService.Instance}}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE714;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" Margin="0,0,6,0"/><TextBlock Text="{Binding [Concat.Short], Source={x:Static services:LocalizationService.Instance}}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" VerticalAlignment="Center"/></StackPanel></Button><Button DockPanel.Dock="Right" Style="{DynamicResource QuietButton}" Padding="8,3" MinHeight="0" Margin="0,2,0,0" Focusable="False" Visibility="{Binding Name.CanJoin, Converter={StaticResource BoolVisibility}}" Command="{Binding DataContext.ReelGroupCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Name}" ToolTip="{Binding [Reel.Button], Source={x:Static services:LocalizationService.Instance}}" AutomationProperties.Name="{Binding [Reel.Button], Source={x:Static services:LocalizationService.Instance}}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8EA;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" Margin="0,0,5,0"/><TextBlock Text="9:16" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" VerticalAlignment="Center"/></StackPanel></Button>
-                        <TextBlock Margin="10,6,6,4" FontSize="11" TextTrimming="CharacterEllipsis">
+                        <Button DockPanel.Dock="Right" Style="{DynamicResource QuietButton}" Padding="8,3" MinHeight="0" Margin="0,2,6,0" Focusable="False" Visibility="{Binding Name.CanJoin, Converter={StaticResource BoolVisibility}}" Command="{Binding DataContext.ConcatGroupCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Name}" ToolTip="{Binding [Concat.Button], Source={x:Static services:LocalizationService.Instance}}" AutomationProperties.Name="{Binding [Concat.Button], Source={x:Static services:LocalizationService.Instance}}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE714;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" Margin="0,0,6,0"/><TextBlock Text="{Binding [Concat.Short], Source={x:Static services:LocalizationService.Instance}}" FontSize="{DynamicResource TextSmall}" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" VerticalAlignment="Center"/></StackPanel></Button><Button DockPanel.Dock="Right" Style="{DynamicResource QuietButton}" Padding="8,3" MinHeight="0" Margin="0,2,0,0" Focusable="False" Visibility="{Binding Name.CanJoin, Converter={StaticResource BoolVisibility}}" Command="{Binding DataContext.ReelGroupCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Name}" ToolTip="{Binding [Reel.Button], Source={x:Static services:LocalizationService.Instance}}" AutomationProperties.Name="{Binding [Reel.Button], Source={x:Static services:LocalizationService.Instance}}"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8EA;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" Margin="0,0,5,0"/><TextBlock Text="9:16" FontSize="{DynamicResource TextSmall}" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" VerticalAlignment="Center"/></StackPanel></Button>
+                        <TextBlock Margin="10,6,6,4" FontSize="{DynamicResource TextSmall}" TextTrimming="CharacterEllipsis">
                           <Run Text="{Binding Name.Title, Mode=OneWay}" Foreground="{DynamicResource Accent}"/><Run Text="   " /><Run Text="{Binding [Gallery.GroupClips], Source={x:Static services:LocalizationService.Instance}, Mode=OneWay}" Foreground="{DynamicResource Muted}"/><Run Text=" "/><Run Text="{Binding ItemCount, Mode=OneWay}" Foreground="{DynamicResource Muted}"/>
                         </TextBlock>
                         </DockPanel>
@@ -600,6 +601,7 @@
                     <MenuItem Header="{Binding Loc[Gallery.TrimVideo]}" Command="{Binding TrimCommand}" CommandParameter="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
                     <MenuItem Header="{Binding Loc[Gallery.Rename]}" Command="{Binding RenameCommand}" CommandParameter="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContextMenu}}" InputGestureText="F2"/>
                     <MenuItem Header="{Binding Loc[Share.CopyMenu]}" Command="{Binding CopyClipCommand}" CommandParameter="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                    <MenuItem Header="{Binding Loc[Share.DiscordMenu]}" Command="{Binding CopyForDiscordCommand}" CommandParameter="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
                     <MenuItem Header="{Binding Loc[Gallery.Reveal]}" Command="{Binding RevealCommand}" CommandParameter="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
                     <MenuItem Header="{Binding Loc[Gallery.OpenInPlayer]}" Command="{Binding OpenInPlayerCommand}" CommandParameter="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
                     <Separator/>
@@ -651,14 +653,14 @@
           </TextBlock>
         </Border>
         <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
-          <TextBlock Text="{Binding JoinTitle}" FontSize="13" FontWeight="SemiBold"/>
-          <TextBlock Text="{Binding JoinDetail}" FontSize="11" Foreground="{DynamicResource Muted}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+          <TextBlock Text="{Binding JoinTitle}" FontSize="{DynamicResource TextBase}" FontWeight="SemiBold"/>
+          <TextBlock Text="{Binding JoinDetail}" FontSize="{DynamicResource TextSmall}" Foreground="{DynamicResource Muted}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
         </StackPanel>
         <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,16,0">
           <ProgressBar Height="6" Minimum="0" Maximum="100" Value="{Binding JoinProgress, Mode=OneWay}"/>
-          <TextBlock Text="{Binding JoinRemaining}" FontSize="11" Foreground="{DynamicResource Muted}" Margin="0,5,0,0" HorizontalAlignment="Right"/>
+          <TextBlock Text="{Binding JoinRemaining}" FontSize="{DynamicResource TextSmall}" Foreground="{DynamicResource Muted}" Margin="0,5,0,0" HorizontalAlignment="Right"/>
         </StackPanel>
-        <TextBlock Grid.Column="3" Text="{Binding JoinProgress, StringFormat={}{0:0}%}" FontFamily="Consolas" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" MinWidth="46" TextAlignment="Right" Margin="0,0,14,0"/>
+        <TextBlock Grid.Column="3" Text="{Binding JoinProgress, StringFormat={}{0:0}%}" FontFamily="Consolas" FontSize="{DynamicResource TextSubtitle}" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" MinWidth="46" TextAlignment="Right" Margin="0,0,14,0"/>
         <Button Grid.Column="4" Content="{Binding Loc[Common.Cancel]}" Command="{Binding CancelJoinCommand}" Padding="14,6" MinHeight="32" VerticalAlignment="Center"/>
       </Grid>
       <Grid Visibility="{Binding IsJoining, Converter={StaticResource BoolVisibility}, ConverterParameter=Invert}">
@@ -668,7 +670,7 @@
           <Button Click="ClearSelectionClick" Style="{StaticResource IconButton}" Background="{DynamicResource Accent}" Width="34" Height="34" ToolTip="{Binding Loc[Gallery.ClearSelection]}" AutomationProperties.Name="{Binding Loc[Gallery.ClearSelection]}">
             <Path Data="M4,9 L8,13 15,5" Stroke="{DynamicResource CheckMarkForeground}" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Width="19" Height="18"/>
           </Button>
-          <TextBlock Text="{Binding SelectionSummary}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0,18,0"/>
+          <TextBlock Text="{Binding SelectionSummary}" FontSize="{DynamicResource TextBase}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0,18,0"/>
           <Button Click="PlaySelectedClick" Padding="14,0" MinHeight="36" Margin="0,0,8,0" Visibility="{Binding IsSelectionMode, Converter={StaticResource BoolVisibility}, ConverterParameter=Invert}">
             <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE768;" FontFamily="Segoe MDL2 Assets" FontWeight="Normal" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Text="{Binding Loc[Gallery.PlaySelected]}" VerticalAlignment="Center"/></StackPanel>
           </Button>
@@ -677,11 +679,11 @@
           </Button>
         </StackPanel>
         <StackPanel x:Name="SelectionHints" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-          <TextBlock Text="{Binding Loc[Gallery.HintSelectAll]}" Foreground="{DynamicResource Muted}" FontSize="11" VerticalAlignment="Center"/>
+          <TextBlock Text="{Binding Loc[Gallery.HintSelectAll]}" Foreground="{DynamicResource Muted}" FontSize="{DynamicResource TextSmall}" VerticalAlignment="Center"/>
           <Border Style="{StaticResource KeyCap}"><TextBlock Style="{StaticResource KeyCapText}" Text="Ctrl + A"/></Border>
-          <TextBlock Text="{Binding Loc[Gallery.HintRange]}" Foreground="{DynamicResource Muted}" FontSize="11" VerticalAlignment="Center"/>
+          <TextBlock Text="{Binding Loc[Gallery.HintRange]}" Foreground="{DynamicResource Muted}" FontSize="{DynamicResource TextSmall}" VerticalAlignment="Center"/>
           <Border Style="{StaticResource KeyCap}"><TextBlock Style="{StaticResource KeyCapText}"><Run Text="Shift + "/><Run Text="{Binding Loc[Gallery.KeyClick], Mode=OneWay}"/></TextBlock></Border>
-          <TextBlock Text="{Binding Loc[Gallery.HintAdd]}" Foreground="{DynamicResource Muted}" FontSize="11" VerticalAlignment="Center"/>
+          <TextBlock Text="{Binding Loc[Gallery.HintAdd]}" Foreground="{DynamicResource Muted}" FontSize="{DynamicResource TextSmall}" VerticalAlignment="Center"/>
           <Border Style="{StaticResource KeyCap}" Margin="6,0,4,0"><TextBlock Style="{StaticResource KeyCapText}"><Run Text="Ctrl + "/><Run Text="{Binding Loc[Gallery.KeyClick], Mode=OneWay}"/></TextBlock></Border>
         </StackPanel>
       </Grid>
