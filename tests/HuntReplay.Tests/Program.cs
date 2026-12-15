@@ -201,7 +201,7 @@ public static partial class Program
         }));
         Test("age limit accepts only the offered choices", () =>
         {
-            var s = new StudioSettings(); s.Storage.MaxAgeDays = 30; s.Validate();
+            var s = Settings(); s.Storage.MaxAgeDays = 30; s.Validate();
             s.Storage.MaxAgeDays = 5;
             try { s.Validate(); throw new Exception("Expected InvalidDataException"); } catch (InvalidDataException) { }
         });
