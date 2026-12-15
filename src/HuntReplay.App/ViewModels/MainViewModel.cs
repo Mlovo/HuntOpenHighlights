@@ -209,14 +209,14 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
     public ClipViewModel? SelectedClip
     {
         get => selectedClip;
-        set { if (SetProperty(ref selectedClip, value)) NotifyCommands(DeleteCommand, RenameCommand, TrimCommand, RevealCommand, OpenInPlayerCommand, CopyClipCommand); }
+        set { if (SetProperty(ref selectedClip, value)) NotifyCommands(DeleteCommand, RenameCommand, TrimCommand, RevealCommand, OpenInPlayerCommand, CopyClipCommand, CopyForDiscordCommand); }
     }
     // The gallery list keeps this in step with its SelectedItems, which WPF cannot bind; SelectedClip is the first of them.
     private IReadOnlyList<ClipViewModel> selectedClips = [];
     public IReadOnlyList<ClipViewModel> SelectedClips
     {
         get => selectedClips;
-        set { selectedClips = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsSelectionMode)); OnPropertyChanged(nameof(HasSelection)); OnPropertyChanged(nameof(SelectionSummary)); NotifyCommands(DeleteCommand, RenameCommand, TrimCommand, RevealCommand, OpenInPlayerCommand, CopyClipCommand); }
+        set { selectedClips = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsSelectionMode)); OnPropertyChanged(nameof(HasSelection)); OnPropertyChanged(nameof(SelectionSummary)); NotifyCommands(DeleteCommand, RenameCommand, TrimCommand, RevealCommand, OpenInPlayerCommand, CopyClipCommand, CopyForDiscordCommand); }
     }
     public bool HasSelection => SelectedClips.Count > 0;
     public string SelectionSummary => Loc.Format("Gallery.SelectionSummary", SelectedClips.Count, SelectedClips.Sum(c => c.Clip.Metadata.Bytes) / 1024d / 1024);
@@ -236,7 +236,7 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
             if (value is not null) value.IsPreviewing = true;
             recorder.ProtectPlayingClip(value?.Clip.Metadata.Id);
             OnPropertyChanged(nameof(SelectedEventLabel));
-            NotifyCommands(DeleteCommand, RenameCommand, TrimCommand, RevealCommand, OpenInPlayerCommand, ToggleFavoriteCommand, CopyClipCommand);
+            NotifyCommands(DeleteCommand, RenameCommand, TrimCommand, RevealCommand, OpenInPlayerCommand, ToggleFavoriteCommand, CopyClipCommand, CopyForDiscordCommand);
         }
     }
     // The player bar passes the clip it shows; the card menu and shortcuts pass nothing and act on the selection,
@@ -310,6 +310,7 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
     public IRelayCommand ConcatGroupCommand { get; }
     public IRelayCommand ReelGroupCommand { get; }
     public IRelayCommand CopyClipCommand { get; }
+    public IRelayCommand CopyForDiscordCommand { get; }
     private bool joining;
     private CancellationTokenSource? joinCancel;
     // The merge or 9:16 job under way, for the progress card in the gallery.
@@ -470,6 +471,7 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
         ConcatGroupCommand = new RelayCommand<object?>(async header => { try { await ConcatGroupAsync(header as ClipGroupHeader, vertical: false); } catch (Exception ex) { Error(ex); } }, _ => !joining);
         ReelGroupCommand = new RelayCommand<object?>(async header => { try { await ConcatGroupAsync(header as ClipGroupHeader, vertical: true); } catch (Exception ex) { Error(ex); } }, _ => !joining);
         CancelJoinCommand = new RelayCommand(() => joinCancel?.Cancel());
+        CopyForDiscordCommand = new RelayCommand<object?>(async clip => { try { await CopyForDiscordAsync(Target(clip)!); } catch (Exception ex) { Error(ex); } }, clip => !joining && Target(clip) is not null);
         SelectRecentCommand = new RelayCommand<object?>(value => { if (value is ClipViewModel clip) { Page = "Gallery"; PreviewClip = clip; } });
         CheckUpdateCommand = Async(CheckUpdateManualAsync);
         InstallUpdateCommand = new RelayCommand(() => { if (updateDownload is { } download) download.Cancel(); else _ = InstallUpdateAsync(); });
@@ -870,14 +872,70 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
 
     private void SetJoining(bool value, bool vertical, IReadOnlyList<JoinSegment> segments)
     {
+        double seconds = segments.Sum(s => s.End - s.Start);
+        SetJob(value, vertical, Loc[vertical ? "Join.TitleReel" : "Join.TitleMerge"],
+            Loc.Format(vertical ? "Join.DetailReel" : "Join.DetailMerge", segments.Count, TimeSpan.FromSeconds(seconds).ToString(@"m\:ss")));
+    }
+
+    /// <summary>Shows or hides the progress card for a long video job; only one runs at a time.</summary>
+    private void SetJob(bool value, bool vertical, string title, string detail)
+    {
         joining = value;
         JoinVertical = vertical;
-        JoinTitle = Loc[vertical ? "Join.TitleReel" : "Join.TitleMerge"];
-        double seconds = segments.Sum(s => s.End - s.Start);
-        JoinDetail = Loc.Format(vertical ? "Join.DetailReel" : "Join.DetailMerge", segments.Count, TimeSpan.FromSeconds(seconds).ToString(@"m\:ss"));
+        JoinTitle = title;
+        JoinDetail = detail;
         JoinProgress = 0; JoinRemaining = "";
         foreach (var name in new[] { nameof(IsJoining), nameof(JoinTitle), nameof(JoinDetail), nameof(JoinVertical) }) OnPropertyChanged(name);
-        NotifyCommands(ConcatGroupCommand, ReelGroupCommand);
+        NotifyCommands(ConcatGroupCommand, ReelGroupCommand, CopyForDiscordCommand);
+    }
+
+    /// <summary>
+    /// Copies the clip so it can be pasted into Discord without Nitro: a clip over the limit is first re-encoded to fit
+    /// it, into a temporary folder, at the largest size its length allows.
+    /// </summary>
+    private async Task CopyForDiscordAsync(ClipViewModel clip)
+    {
+        var source = clip.Clip.FullPath;
+        if (!File.Exists(source)) throw new FileNotFoundException(Loc["Trim.SourceMissing"], source);
+        if (new FileInfo(source).Length <= ChatUpload.DiscordLimitBytes) { CopyClip(clip); return; }
+        if (joining) return;
+        double seconds = clip.Clip.Metadata.DurationSeconds;
+        if (ChatUpload.Plan(seconds, ChatUpload.DiscordLimitBytes) is not { } plan) { Message = Loc["Share.DiscordTooLong"]; return; }
+        var folder = Path.Combine(Path.GetTempPath(), "HuntReplayStudio", "discord");
+        Directory.CreateDirectory(folder);
+        // Only the latest copy is kept: an earlier one was already pasted or is no longer wanted.
+        foreach (var old in Directory.EnumerateFiles(folder, "*.mp4"))
+            try { File.Delete(old); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        var target = Path.Combine(folder, Path.GetFileNameWithoutExtension(source) + "_discord.mp4");
+        using var cancel = new CancellationTokenSource();
+        var started = Stopwatch.StartNew();
+        SetJob(true, false, Loc["Share.DiscordTitle"], Loc.Format("Share.DiscordDetail", TimeSpan.FromSeconds(seconds).ToString(@"m\:ss"), plan.MaxHeight));
+        joinCancel = cancel;
+        try
+        {
+            var progress = new Progress<double>(p =>
+            {
+                JoinProgress = p * 100;
+                JoinRemaining = p is > 0.05 and < 1 ? Loc.Format("Join.Remaining", Math.Max(1, (int)Math.Ceiling(started.Elapsed.TotalSeconds * (1 - p) / p))) : "";
+            });
+            try
+            {
+                await VideoTrimmingService.Instance.CompressAsync(source, seconds, target, plan.MaxHeight, plan.VideoBitrate, progress, cancel.Token);
+                // The encoders keep to the bitrate only on average; one retry at a proportionally lower one fits the rest.
+                long size = new FileInfo(target).Length;
+                if (size > ChatUpload.DiscordLimitBytes)
+                {
+                    long lower = (long)(plan.VideoBitrate * 0.95 * ChatUpload.DiscordLimitBytes / size);
+                    File.Delete(target);
+                    await VideoTrimmingService.Instance.CompressAsync(source, seconds, target, plan.MaxHeight, lower, progress, cancel.Token);
+                    if (new FileInfo(target).Length > ChatUpload.DiscordLimitBytes) { Message = Loc["Share.DiscordTooLong"]; return; }
+                }
+            }
+            catch (OperationCanceledException) { Message = Loc["Join.Cancelled"]; return; }
+            Clipboard.SetFileDropList([target]);
+            Message = Loc.Format("Share.DiscordCopied", clip.FileName, (new FileInfo(target).Length / 1_000_000.0).ToString("0.0"));
+        }
+        finally { joinCancel = null; SetJob(false, false, "", ""); }
     }
 
     private void RenameClip(ClipViewModel clip)

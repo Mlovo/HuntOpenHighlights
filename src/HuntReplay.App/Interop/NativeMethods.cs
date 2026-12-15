@@ -112,6 +112,17 @@ internal static class NativeMethods
         hr_trim_progress_callback? progress_cb,
         IntPtr user);
 
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    internal static extern int hr_compress(
+        string source_path,
+        double start_seconds,
+        double end_seconds,
+        string target_path,
+        int max_height,
+        long video_bitrate,
+        hr_trim_progress_callback? progress_cb,
+        IntPtr user);
+
     internal static void Check(int result)
     {
         if (result < 0) throw new InvalidOperationException(Marshal.PtrToStringUni(hr_last_error()) ?? HuntReplay.Core.Localization.Text.Get("Native.GenericError"));

@@ -61,6 +61,10 @@ public static partial class Program
             ProgressCallback? progress_cb,
             IntPtr user);
 
+        [DllImport("HuntReplay.Media.dll", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+        public static extern int hr_compress(string source_path, double start_seconds, double end_seconds, string target_path,
+            int max_height, long video_bitrate, ProgressCallback? progress_cb, IntPtr user);
+
         [DllImport("HuntReplay.Media.dll", CallingConvention = CallingConvention.Cdecl)]
         public static extern IntPtr hr_last_error();
 
@@ -368,13 +372,17 @@ public static partial class Program
                 Equal(1.0, last);
             }));
 
-            Test("native concat refuses clips with different settings and writes nothing", () => InTemp(dir =>
+            Test("native concat re-encodes clips recorded with different settings", () => InTemp(dir =>
             {
                 string a = GenerateSampleClip(dir, "a.mp4", 2.0), silent = GenerateSampleClip(dir, "silent.mp4", 2.0, hasAudio: false);
                 string target = Path.Combine(dir, "joined.mp4");
-                True(NativeTrimInterop.hr_concat([a, silent], [0, 0], [2, 2], 2, target, null, null, IntPtr.Zero) < 0);
-                True(NativeTrimInterop.GetLastError()!.Contains("different", StringComparison.Ordinal));
-                False(File.Exists(target));
+                Equal(0, NativeTrimInterop.hr_concat([a, silent], [0, 0], [2, 2], 2, target, null, null, IntPtr.Zero));
+                var probe = ProbeMedia(target);
+                True(probe.Duration >= 3.5 && probe.Duration <= 4.5);
+                True(probe.VideoStreams.Contains("h264")); Equal(1, probe.AudioStreams.Count);
+                string size = RunForOutput(ResolveBundledTool("ffprobe.exe"), ["-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height", "-of", "csv=p=0", target]).Trim();
+                string sourceSize = RunForOutput(ResolveBundledTool("ffprobe.exe"), ["-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height", "-of", "csv=p=0", a]).Trim();
+                Equal(sourceSize, size);
                 True(NativeTrimInterop.hr_concat([a], [0], [2], 1, target, null, null, IntPtr.Zero) < 0);
             }));
 
@@ -413,6 +421,21 @@ public static partial class Program
                 Equal(1, probe.AudioStreams.Count); Equal("aac", probe.AudioStreams[0]);
                 True(probe.VideoStreams.Contains("h264"));
                 True(probe.Duration >= 5.5 && probe.Duration <= 6.5);
+            }));
+
+            Test("native compress keeps the picture's shape under a height and bitrate limit", () => InTemp(dir =>
+            {
+                string source = GenerateSampleClip(dir, "source.mp4", 4.0);
+                string target = Path.Combine(dir, "small.mp4");
+                Equal(0, NativeTrimInterop.hr_compress(source, 0, 4, target, 144, 150_000, null, IntPtr.Zero));
+                var probe = ProbeMedia(target);
+                True(probe.Duration >= 3.5 && probe.Duration <= 4.5);
+                True(probe.VideoStreams.Contains("h264")); True(probe.AudioStreams.Contains("aac"));
+                string Size(string file) => RunForOutput(ResolveBundledTool("ffprobe.exe"), ["-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height", "-of", "csv=p=0", file]).Trim();
+                var from = Size(source).Split(',').Select(int.Parse).ToArray(); var to = Size(target).Split(',').Select(int.Parse).ToArray();
+                True(to[1] <= 144);
+                True(Math.Abs((double)to[0] / to[1] - (double)from[0] / from[1]) < 0.05);
+                True(NativeTrimInterop.hr_compress(source, 0, 4, target, 144, 10, null, IntPtr.Zero) < 0); // Bitrate out of range.
             }));
 
             Test("native trim source file is immutable across trims", () => InTemp(dir =>

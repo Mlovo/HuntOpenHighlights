@@ -17,7 +17,8 @@ void player_preview(hr_player*, double, int32_t, uint8_t**, int32_t*, int32_t*, 
 void player_set_volume(hr_player*, float);
 void trim(const wchar_t*, const wchar_t*, double, double, bool, hr_trim_progress_callback, void*);
 void concat(const wchar_t* const*, const double*, const double*, int32_t, const wchar_t*, double*, hr_trim_progress_callback, void*);
-void reel(const wchar_t* const*, const double*, const double*, int32_t, const wchar_t*, int32_t, int32_t, double*, hr_trim_progress_callback, void*);
+void reel(const wchar_t* const*, const double*, const double*, int32_t, const wchar_t*, int32_t, int32_t, double*, hr_trim_progress_callback, void*, int64_t);
+void compress(const wchar_t*, double, double, const wchar_t*, int32_t, int64_t, hr_trim_progress_callback, void*);
 thread_local std::wstring last_error;
 template<typename F> int guard(F operation) noexcept {
     // Only FFmpeg warnings logged during this call may annotate its error, not one left over from an earlier call.
@@ -177,6 +178,15 @@ int HR_CALL hr_reel(const wchar_t* const* source_paths, const double* starts, co
         if (!source_paths || !starts || !ends || !target_path || target_path[0] == L'\0') throw std::runtime_error("Missing reel arguments.");
         if (count < 1 || count > 1000) throw std::runtime_error("A reel needs between 1 and 1000 segments.");
         if (width < 16 || height < 16 || width > 4096 || height > 4096) throw std::runtime_error("Reel size must be between 16 and 4096 pixels.");
-        hr::reel(source_paths, starts, ends, count, target_path, width, height, used_starts, progress_cb, user);
+        hr::reel(source_paths, starts, ends, count, target_path, width, height, used_starts, progress_cb, user, 0);
+    });
+}
+int HR_CALL hr_compress(const wchar_t* source_path, double start_seconds, double end_seconds, const wchar_t* target_path,
+                        int32_t max_height, int64_t video_bitrate, hr_trim_progress_callback progress_cb, void* user) {
+    return hr::guard([&] {
+        if (!source_path || !target_path || source_path[0] == L'\0' || target_path[0] == L'\0') throw std::runtime_error("Missing compress arguments.");
+        if (max_height < 144 || max_height > 4096) throw std::runtime_error("Height must be between 144 and 4096 lines.");
+        if (video_bitrate < 100'000 || video_bitrate > 200'000'000) throw std::runtime_error("Video bitrate must be between 100 kbit/s and 200 Mbit/s.");
+        hr::compress(source_path, start_seconds, end_seconds, target_path, max_height, video_bitrate, progress_cb, user);
     });
 }

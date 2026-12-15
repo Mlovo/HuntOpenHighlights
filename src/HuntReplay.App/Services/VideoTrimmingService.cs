@@ -150,6 +150,15 @@ public sealed class VideoTrimmingService
             (paths, starts, ends, temp, used, callback) => NativeMethods.hr_reel(paths, starts, ends, paths.Length, temp, width, height, used, callback, IntPtr.Zero));
     }
 
+    /// <summary>
+    /// Re-encodes <paramref name="seconds"/> of one clip to H.264 at no more than <paramref name="videoBitrate"/> and
+    /// <paramref name="maxHeight"/> lines, keeping the picture's shape, so it fits an upload limit.
+    /// </summary>
+    public Task CompressAsync(string sourcePath, double seconds, string targetPath, int maxHeight, long videoBitrate,
+        IProgress<double>? progress = null, CancellationToken cancellationToken = default) =>
+        JoinAsync([new JoinSegment(sourcePath, 0, seconds)], targetPath, progress, cancellationToken,
+            (paths, starts, ends, temp, _, callback) => NativeMethods.hr_compress(paths[0], starts[0], ends[0], temp, maxHeight, videoBitrate, callback, IntPtr.Zero));
+
     private delegate int NativeJoin(string[] paths, double[] starts, double[] ends, string temp, double[] used, NativeMethods.hr_trim_progress_callback callback);
 
     private static async Task<double[]> JoinAsync(IReadOnlyList<JoinSegment> segments, string targetPath,

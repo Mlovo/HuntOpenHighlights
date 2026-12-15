@@ -1,4 +1,5 @@
 #include "common.h"
+#include <string_view>
 
 namespace hr {
 
@@ -12,7 +13,9 @@ using Sws = std::unique_ptr<SwsContext, SwsDelete>;
 // The H.264 encoder for a re-encoded cut: the first GPU encoder that opens on this machine, so it does not load the
 // CPU, else libx264. Every candidate takes system-memory frames; no D3D11 device is needed.
 // Quality targets the given bitrate, capped at 1.5x, with an IDR on the first frame.
-static Codec open_h264_encoder(const AVCodecContext* dec, const AVStream* source, int64_t bitrate, int width, int height) {
+// A strict encoder never goes above the bitrate (and libx264 follows it instead of a quality target), so a file made
+// for a size limit stays under it.
+static Codec open_h264_encoder(const AVCodecContext* dec, const AVStream* source, int64_t bitrate, int width, int height, bool strict = false) {
     struct Candidate { const char* name; AVPixelFormat format; std::vector<std::pair<const char*, const char*>> options; };
     const Candidate candidates[] = {
         {"h264_nvenc", AV_PIX_FMT_NV12, {{"preset", "p5"}, {"tune", "hq"}, {"rc", "vbr"}, {"forced-idr", "1"}}},
@@ -38,16 +41,19 @@ static Codec open_h264_encoder(const AVCodecContext* dec, const AVStream* source
         enc->gop_size = (fps.num / fps.den > 0) ? (fps.num / fps.den) : 30;
         enc->flags |= AV_CODEC_FLAG_GLOBAL_HEADER | AV_CODEC_FLAG_CLOSED_GOP;
         // libx264 is driven by CRF with a VBV cap; the GPU encoders by an average bitrate with the same cap.
-        if (candidate.format != AV_PIX_FMT_YUV420P) enc->bit_rate = bitrate;
-        enc->rc_max_rate = bitrate * 3 / 2;
-        enc->rc_buffer_size = static_cast<int>(std::min<int64_t>(bitrate * 3, INT32_MAX));
+        if (strict || candidate.format != AV_PIX_FMT_YUV420P) enc->bit_rate = bitrate;
+        enc->rc_max_rate = strict ? bitrate : bitrate * 3 / 2;
+        enc->rc_buffer_size = static_cast<int>(std::min<int64_t>(strict ? bitrate * 2 : bitrate * 3, INT32_MAX));
         enc->color_range = dec->color_range;
         enc->colorspace = dec->colorspace;
         enc->color_primaries = dec->color_primaries;
         enc->color_trc = dec->color_trc;
         enc->sample_aspect_ratio = dec->sample_aspect_ratio;
         AVDictionary* options = nullptr;
-        for (const auto& [key, value] : candidate.options) av_dict_set(&options, key, value, 0);
+        for (const auto& [key, value] : candidate.options) {
+            if (strict && std::string_view(key) == "crf") continue; // The bitrate rules instead of a quality target.
+            av_dict_set(&options, key, value, 0);
+        }
         int result = avcodec_open2(enc.get(), encoder, &options);
         av_dict_free(&options);
         if (result >= 0) {
@@ -777,6 +783,10 @@ private:
     int64_t written_ = 0; // Samples already sent to the encoder.
 };
 
+void reel(const wchar_t* const* source_paths, const double* starts, const double* ends, int32_t count,
+          const wchar_t* target_path, int32_t width, int32_t height, double* used_starts,
+          hr_trim_progress_callback progress_cb, void* user, int64_t video_bitrate);
+
 void concat(const wchar_t* const* source_paths, const double* starts, const double* ends, int32_t count,
             const wchar_t* target_path, double* used_starts, hr_trim_progress_callback progress_cb, void* user) {
     struct Input {
@@ -805,14 +815,21 @@ void concat(const wchar_t* const* source_paths, const double* starts, const doub
             if (type == AVMEDIA_TYPE_AUDIO) input->audio.push_back(static_cast<int>(s));
         }
         if (input->video < 0) throw std::runtime_error("Clip " + std::to_string(i + 1) + " has no video stream.");
-        // Every clip is checked before the output exists: a mismatch fails fast and writes nothing.
+        // Clips recorded with other settings cannot be copied into one file, so the merge re-encodes them all at the
+        // first clip's size, the way a 9:16 reel is made. Every clip is checked before the output exists.
         if (!inputs.empty()) {
             const auto& first = *inputs.front();
             bool same = first.streams.size() == input->streams.size();
             for (size_t k = 0; same && k < input->streams.size(); ++k)
                 same = same_stream(first.format->streams[first.streams[k]]->codecpar, input->format->streams[input->streams[k]]->codecpar);
-            if (!same) throw std::runtime_error("Clip " + std::to_string(i + 1) +
-                " was recorded with different video or audio settings; only clips with the same settings can be joined without re-encoding.");
+            if (!same) {
+                const AVCodecParameters* par = first.format->streams[first.video]->codecpar;
+                Crop crop = container_crop(par);
+                int width = cropped_width(crop, par->width), height = cropped_height(crop, par->height);
+                inputs.clear();
+                reel(source_paths, starts, ends, count, target_path, width, height, used_starts, progress_cb, user, 0);
+                return;
+            }
         }
         // Times are relative to the file's own start, the way the gallery shows them.
         int64_t file_start = input->format->start_time != AV_NOPTS_VALUE
@@ -932,9 +949,10 @@ void concat(const wchar_t* const* source_paths, const double* starts, const doub
     if (progress_cb) progress_cb(user, 1.0);
 }
 
+// video_bitrate 0 picks one from the first clip; any other value is a strict cap for a file that must fit a size.
 void reel(const wchar_t* const* source_paths, const double* starts, const double* ends, int32_t count,
           const wchar_t* target_path, int32_t width, int32_t height, double* used_starts,
-          hr_trim_progress_callback progress_cb, void* user) {
+          hr_trim_progress_callback progress_cb, void* user, int64_t video_bitrate) {
     struct Input {
         AVFormatContext* format = nullptr;
         int video = -1;
@@ -974,9 +992,10 @@ void reel(const wchar_t* const* source_paths, const double* starts, const double
     if (!first_params) throw std::bad_alloc();
     avcheck(avcodec_parameters_to_context(first_params.get(), first_video->codecpar), "Read first clip video parameters");
     int64_t source_bitrate = first_video->codecpar->bit_rate > 0 ? first_video->codecpar->bit_rate : first.format->bit_rate;
-    // shortcut: a fixed 6-16 Mbit/s window suits phone uploads; make it a setting if people export for other sites.
-    int64_t bitrate = std::clamp<int64_t>(source_bitrate > 0 ? source_bitrate : 10'000'000, 6'000'000, 16'000'000);
-    Codec enc = open_h264_encoder(first_params.get(), first_video, bitrate, width, height);
+    // shortcut: a fixed 6-16 Mbit/s window suits phone uploads and the merge of mixed clips; make it a setting if people export for other sites.
+    int64_t bitrate = video_bitrate > 0 ? video_bitrate
+        : std::clamp<int64_t>(source_bitrate > 0 ? source_bitrate : 10'000'000, 6'000'000, 16'000'000);
+    Codec enc = open_h264_encoder(first_params.get(), first_video, bitrate, width, height, video_bitrate > 0);
 
     TrimOutputGuard output(target_path);
     std::string out_file = utf8(target_path);
@@ -1095,6 +1114,28 @@ void reel(const wchar_t* const* source_paths, const double* starts, const double
     avcheck(avio_closep(&output.format->pb), "Flush reel output file");
     output.committed = true;
     if (progress_cb) progress_cb(user, 1.0);
+}
+
+void compress(const wchar_t* source_path, double start_seconds, double end_seconds, const wchar_t* target_path,
+              int32_t max_height, int64_t video_bitrate, hr_trim_progress_callback progress_cb, void* user) {
+    int width = 0, height = 0;
+    {
+        AVFormatContext* format = nullptr;
+        std::string file = utf8(source_path);
+        avcheck(avformat_open_input(&format, file.c_str(), nullptr, nullptr), "Open clip to compress");
+        std::unique_ptr<AVFormatContext, void (*)(AVFormatContext*)> close(format, [](AVFormatContext* f) { avformat_close_input(&f); });
+        avcheck(avformat_find_stream_info(format, nullptr), "Read clip stream info to compress");
+        int video = av_find_best_stream(format, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
+        if (video < 0) throw std::runtime_error("The clip has no video stream.");
+        const AVCodecParameters* par = format->streams[video]->codecpar;
+        Crop crop = container_crop(par);
+        width = cropped_width(crop, par->width); height = cropped_height(crop, par->height);
+    }
+    if (width <= 0 || height <= 0) throw std::runtime_error("The clip's picture size is unknown.");
+    // Same shape as the picture, so nothing is cropped away; only scaled down to the height limit.
+    int out_height = std::min(height, static_cast<int>(max_height)) & ~1;
+    int out_width = std::max(16, static_cast<int>(static_cast<int64_t>(width) * out_height / height) & ~1);
+    reel(&source_path, &start_seconds, &end_seconds, 1, target_path, out_width, out_height, nullptr, progress_cb, user, video_bitrate);
 }
 
 } // namespace hr

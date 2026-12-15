@@ -83,8 +83,9 @@ HR_API int HR_CALL hr_trim(const wchar_t* source_path,
                            void* user);
 // Joins segments of clips end to end into one MP4 by stream copy (no re-encoding). Segment i is source_paths[i]
 // from starts[i] to ends[i] seconds; it begins at the last keyframe at or before its start, and used_starts[i]
-// (optional) receives that time. Every source needs the same streams and codec settings as the first. The target
-// is deleted on failure; progress returning non-zero cancels.
+// (optional) receives that time. Clips with two sound tracks (game and microphone) get them mixed into one; when a
+// clip was recorded with other streams or codec settings than the first, the whole merge is re-encoded like hr_reel
+// at the first clip's size. The target is deleted on failure; progress returning non-zero cancels.
 HR_API int HR_CALL hr_concat(const wchar_t* const* source_paths,
                              const double* starts,
                              const double* ends,
@@ -94,8 +95,8 @@ HR_API int HR_CALL hr_concat(const wchar_t* const* source_paths,
                              hr_trim_progress_callback progress_cb,
                              void* user);
 // Like hr_concat, but re-encodes the video to H.264 at width x height (for example 1080 x 1920), taking the centre of
-// each frame in that shape. Segments start at their exact frame, and clips recorded with different video settings
-// can be mixed; the first audio track is copied and must match across clips.
+// each frame in that shape. Segments start at their exact frame, and clips recorded with different settings can be
+// mixed; every sound track is mixed into one AAC track.
 HR_API int HR_CALL hr_reel(const wchar_t* const* source_paths,
                            const double* starts,
                            const double* ends,
@@ -106,3 +107,13 @@ HR_API int HR_CALL hr_reel(const wchar_t* const* source_paths,
                            double* used_starts,
                            hr_trim_progress_callback progress_cb,
                            void* user);
+// Re-encodes start..end seconds of one clip to H.264 at about video_bitrate bits per second (never above it), keeping
+// the picture's shape at no more than max_height lines, so the file fits a size limit such as a chat upload's.
+HR_API int HR_CALL hr_compress(const wchar_t* source_path,
+                               double start_seconds,
+                               double end_seconds,
+                               const wchar_t* target_path,
+                               int32_t max_height,
+                               int64_t video_bitrate,
+                               hr_trim_progress_callback progress_cb,
+                               void* user);

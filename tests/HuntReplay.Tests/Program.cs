@@ -143,6 +143,13 @@ public static partial class Program
             var early = ClipJoin.Segments("e.mp4", C(10, 2)); Equal(0.0, early[0].Start); Equal(5.0, early[0].End);
             var manual = ClipJoin.Segments("n.mp4", C(60)); Equal(45.0, manual[0].Start); Equal(60.0, manual[0].End);
         });
+        Test("a Discord copy gets the largest picture its length allows in 10 MB", () => {
+            var shortClip = ChatUpload.Plan(3, ChatUpload.DiscordLimitBytes)!.Value; Equal(1080, shortClip.MaxHeight); Equal(8_000_000L, shortClip.VideoBitrate);
+            Equal(1080, ChatUpload.Plan(20, ChatUpload.DiscordLimitBytes)!.Value.MaxHeight);
+            var minute = ChatUpload.Plan(60, ChatUpload.DiscordLimitBytes)!.Value; Equal(540, minute.MaxHeight);
+            True((minute.VideoBitrate + 192_000) * 60 / 8 < ChatUpload.DiscordLimitBytes);
+            True(ChatUpload.Plan(300, ChatUpload.DiscordLimitBytes) is null); True(ChatUpload.Plan(0, ChatUpload.DiscordLimitBytes) is null);
+        });
         Test("manual saves alone form an unnumbered run", () => { var t0=DateTimeOffset.Now; var m=new ClipMetadata{FileName="m.mp4",EventTag="MANUAL",SessionId="manual",GroupId="manual",CreatedAt=t0,DurationSeconds=60}; var g=ClipGrouping.Build(new[]{m}); Equal(0,g[m.Id].Match.Number); Equal(0,g[m.Id].Session.Matches); });
         Test("kills 12 seconds apart form one clip", () => { var p=new HighlightPlanner(new()); var a=p.Register(Event("a",100))!; var b=p.Register(Event("b",112))!; Equal(a.Id,b.Id); Equal("MULTI_KILL_x2",b.EventTag); Equal(80_000_000L,b.StartUs); Equal(119_000_000L,b.EndUs); Equal(127_000_000L,b.ReadyAtUs); });
         Test("exact 15-second boundary merges", () => { var p=new HighlightPlanner(new()); var a=p.Register(Event("a",100))!; Equal(a.Id,p.Register(Event("b",115))!.Id); });
