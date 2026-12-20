@@ -39,6 +39,9 @@ It automatically captures highlights (kills, deaths, downs) directly from the ga
 4. Delete `%LOCALAPPDATA%\HuntReplayStudio` (settings, clip library, extracted DLLs) and `%ProgramData%\HuntReplayStudio` (setup backup, logs).
 5. Your clips stay in `Videos\HuntHighlights` (or the folder you chose). Delete them only if you no longer want them.
 
+### 🔗 Related project
+[OpenHighlights DevSDK](https://github.com/Mlovo/OpenHighlights-DevSDK) is a Python SDK and emulator for the same NVIDIA Highlights event bus. Use it to build your own clippers, OBS triggers or Discord bots for Hunt and other supported games.
+
 ### 🛠 Building from Source
 **Requirements:** Windows 10/11 x64, .NET 8 SDK, CMake 3.25+, Visual Studio 2022 / Build Tools (C++ workload), Git. The first build compiles FFmpeg from source with vcpkg (30-60 minutes); later builds reuse it.
 
@@ -81,6 +84,9 @@ The output portable executable will be placed in `artifacts\publish\HuntReplaySt
 3. Закройте приложение через значок в трее и удалите `HuntReplayStudio.exe`.
 4. Удалите папки `%LOCALAPPDATA%\HuntReplayStudio` (настройки, библиотека клипов, распакованные DLL) и `%ProgramData%\HuntReplayStudio` (резервная копия установки, логи).
 5. Клипы остаются в `Видео\HuntHighlights` (или в выбранной вами папке). Удаляйте их, только если они больше не нужны.
+
+### 🔗 Связанный проект
+[OpenHighlights DevSDK](https://github.com/Mlovo/OpenHighlights-DevSDK) — Python SDK и эмулятор той же шины событий NVIDIA Highlights. С ним можно написать свой клиппер, триггер для OBS или Discord-бота для Hunt и других поддерживаемых игр.
 
 ### 🛠 Сборка из исходников
 **Требования:** Windows 10/11 x64, .NET 8 SDK, CMake 3.25+, Visual Studio 2022 (компоненты C++), Git. Первая сборка компилирует FFmpeg из исходников через vcpkg (30-60 минут), следующие берут его из кэша.
