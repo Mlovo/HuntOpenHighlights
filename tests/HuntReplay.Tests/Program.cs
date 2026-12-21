@@ -78,6 +78,19 @@ public static partial class Program
             edit = saved.Clone(); edit.Audio.MicrophoneEnabled = true; False(saved.RecordsLike(edit));
             edit = saved.Clone(); edit.Replay.BufferSeconds += 15; False(saved.RecordsLike(edit));
         });
+        Test("a sound device that is back clears the card about it, and no other", () =>
+        {
+            const string missing = "Microphone is unavailable (no device); recording continues without it.";
+            True(SoundDeviceNotes.Resolves(missing, "Microphone is available again; recording it."));
+            True(SoundDeviceNotes.Resolves("Audio output is unavailable (no device); recording continues without it.",
+                "Audio output: the selected device is unavailable; recording the Windows default device instead."));
+            False(SoundDeviceNotes.Resolves(missing, "Audio output changed; recording continues on the new device."));
+            False(SoundDeviceNotes.Resolves(missing, missing));
+            False(SoundDeviceNotes.Resolves("Export failed: disk full", "Microphone is available again; recording it."));
+            // The wording the rule reads is written by the native engine.
+            if (RepositoryRoot() is { } root)
+                True(File.ReadAllText(Path.Combine(root, "native", "src", "audio.cpp")).Contains("\" is unavailable (\"", StringComparison.Ordinal));
+        });
 
         Test("empty buffer has no snapshot", () => True(new PacketRingBuffer(60,1000).Snapshot(0,1_000_000) is null));
         Test("P frames before first IDR are ignored", () => { var ring = new PacketRingBuffer(60,1000); ring.Add(Video(1,false)); ring.Add(Audio(1)); Equal(0L,ring.Status.Bytes); });

@@ -7,11 +7,11 @@ All notable changes to **HuntReplay Studio** are documented in this file.
 ### Changed
 - Saving settings restarts the buffer only when video, audio or replay settings change; other changes apply at once and keep the replay buffer.
 - The gallery opens a clip in the background, so the window no longer freezes while you switch clips.
-- Copy for Discord and 9:16 clips decode the video on the graphics card when it supports the codec: about twice as fast, with the same file.
+- Copy for Discord and 9:16 clips decode the video on the graphics card when it supports the codec: about twice as fast, with the same picture and sound.
 - Releases attach the license texts (`HuntReplayStudio-licenses.zip`) and `SHA256SUMS.txt` beside the EXE. Publishing runs apart from the build, with its action pinned to a commit.
 
 ### Fixed
-- A missing or unplugged microphone or audio output no longer stops recording: its track records silence and reconnects when the device returns. A chosen output that is gone gives way to the Windows default device.
+- A missing or unplugged microphone or audio output no longer stops recording: its track records silence and reconnects when the device returns. A chosen output that is gone gives way to the Windows default device. The Overview's card about a missing device goes away when it is back.
 - The player could freeze the window when a clip was switched during a seek.
 - A slow seek could leave a paused picture that did not match the slider, and could let the next seek end early.
 - Merge and Copy for Discord no longer spend tens of seconds on the sound of a long clip.

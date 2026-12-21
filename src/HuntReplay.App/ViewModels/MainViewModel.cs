@@ -862,7 +862,8 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
                 FileName = Path.GetFileName(target), EventTag = "MONTAGE", Events = ["MONTAGE"], SourceId = clips[0].Clip.Metadata.Id,
                 // A whole-session edit is shown beside the matches; a match edit stays in its match.
                 GroupId = clips.Any(c => c.SessionGroup == header) ? ClipGrouping.SessionEditGroup : "",
-                CreatedAt = DateTimeOffset.Now, DurationSeconds = offset, Encoder = vertical ? "H.264 1080x1920" : "stream copy", Markers = markers.ToArray()
+                // No Encoder for a merge: clips recorded with other settings are re-encoded, and the engine does not say which happened.
+                CreatedAt = DateTimeOffset.Now, DurationSeconds = offset, Encoder = vertical ? "H.264 1080x1920" : "", Markers = markers.ToArray()
             });
             try { NativeCaptureEngine.SaveThumbnail(target, edit.ThumbnailPath); }
             catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException) { }
@@ -1005,6 +1006,8 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
             Message = entry.Message; Problem = entry.Message;
             overlay.Notify(recorder.Settings.System, OverlayKind.Problem, Loc["Overlay.Problem"], entry.Message);
         }
+        // A sound device that is back makes its "unavailable" card out of date.
+        else if (Problem is { } problem && SoundDeviceNotes.Resolves(problem, entry.Message)) Problem = null;
     });
     private void OnChanged() => OnUi(RefreshStatus);
     private void OnSaved(LibraryClip clip) => OnUi(async () =>
