@@ -46,8 +46,7 @@ struct Endpoint {
 
     Endpoint(IMMDeviceEnumerator* enumerator, const wchar_t* id, bool loopback, int64_t epoch_100ns) : epoch(epoch_100ns) {
         ComPtr<IMMDevice> device;
-        if (id && *id) check(enumerator->GetDevice(id, &device));
-        else check(enumerator->GetDefaultAudioEndpoint(loopback ? eRender : eCapture, eConsole, &device));
+        check(enumerator->GetDevice(id, &device));
         LPWSTR endpoint_id = nullptr; check(device->GetId(&endpoint_id));
         device_id = endpoint_id; CoTaskMemFree(endpoint_id);
         check(device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(client.GetAddressOf())));
@@ -140,6 +139,72 @@ struct Endpoint {
     }
 };
 
+// One input of the recording: the game's sound (loopback of an output device) or a microphone. While its device is
+// missing it adds silence and is reconnected later, so a lost headset never stops the video or the other track.
+struct Source {
+    std::wstring chosen; // Device ID from the settings; empty follows the Windows default device.
+    bool loopback;
+    const char* what;
+    std::unique_ptr<Endpoint> endpoint;
+    std::wstring current;  // The device recorded last, kept when it is dropped, so a reconnect to another one is logged.
+    bool reported = false; // The current problem is in the log already: it is said once, not every second.
+
+    // The device to record now, empty when there is none. A chosen output that is gone gives way to the Windows
+    // default, where the game's sound goes then too; a chosen microphone is never swapped for another one.
+    std::wstring target(IMMDeviceEnumerator* enumerator) const {
+        ComPtr<IMMDevice> device;
+        DWORD state = 0;
+        if (!chosen.empty()) {
+            if (SUCCEEDED(enumerator->GetDevice(chosen.c_str(), &device)) && SUCCEEDED(device->GetState(&state)) &&
+                state == DEVICE_STATE_ACTIVE) return chosen;
+            if (!loopback) return L"";
+        }
+        LPWSTR id = nullptr;
+        if (FAILED(enumerator->GetDefaultAudioEndpoint(loopback ? eRender : eCapture, eConsole, &device)) ||
+            FAILED(device->GetId(&id))) return L"";
+        std::wstring result(id);
+        CoTaskMemFree(id);
+        return result;
+    }
+
+    // Moves to the target device when it is not the one being recorded. note gets 1 for a change, 2 for a missing device.
+    void sync(IMMDeviceEnumerator* enumerator, int64_t epoch, const std::function<void(int, std::string)>& note) {
+        const std::wstring wanted = target(enumerator);
+        if (endpoint && endpoint->device_id == wanted) return;
+        if (endpoint) endpoint->client->Stop(); // Best effort: an invalidated client may refuse.
+        endpoint.reset();
+        std::string problem = "no device";
+        if (!wanted.empty()) {
+            try {
+                auto next = std::make_unique<Endpoint>(enumerator, wanted.c_str(), loopback, epoch);
+                check(next->client->Start());
+                endpoint = std::move(next);
+                const bool fallback = !chosen.empty() && wanted != chosen;
+                const bool switched = !current.empty() && current != wanted;
+                if (note && (switched || reported || fallback))
+                    note(1, std::string(what) + (fallback ? ": the selected device is unavailable; recording the Windows default device instead."
+                        : switched ? " changed; recording continues on the new device." : " is available again; recording it."));
+                current = wanted;
+                reported = false;
+                return;
+            } catch (const winrt::hresult_error& e) {
+                problem = winrt::to_string(e.message());
+            } catch (const std::exception& e) {
+                problem = e.what();
+            }
+        }
+        if (note && !reported) note(2, std::string(what) + " is unavailable (" + problem + "); recording continues without it.");
+        reported = true;
+    }
+
+    // Takes what the device captured. A device that fails is dropped; the next sync reconnects it.
+    bool read() {
+        if (!endpoint) return true;
+        try { endpoint->read(); return true; }
+        catch (const winrt::hresult_error&) { endpoint.reset(); return false; }
+    }
+};
+
 } // namespace
 
 // AAC, stereo, 48 kHz, 192 kbit/s: the format Studio records, also used to re-encode the sound of a 9:16 reel.
@@ -162,11 +227,12 @@ struct AudioCapture::Impl {
     std::wstring output_id, microphone_id;
     int64_t epoch;
     Emit emit;
-    std::function<void(std::string)> fail, note;
+    std::function<void(std::string)> fail;
+    std::function<void(int, std::string)> note;
     std::jthread thread;
     std::promise<void> ready;
     explicit Impl(AudioCapture& parent, const hr_config& source, int64_t epoch_100ns, Emit emit,
-                  std::function<void(std::string)> fail, std::function<void(std::string)> note)
+                  std::function<void(std::string)> fail, std::function<void(int, std::string)> note)
         : owner(parent), config(source), epoch(epoch_100ns), emit(std::move(emit)), fail(std::move(fail)), note(std::move(note)) {
         output_id = source.output_device ? source.output_device : L"";
         microphone_id = source.microphone_device ? source.microphone_device : L"";
@@ -191,41 +257,23 @@ struct AudioCapture::Impl {
             struct PriorityGuard { HANDLE h; ~PriorityGuard() { if (h) AvRevertMmThreadCharacteristics(h); } } priority_guard{priority};
             ComPtr<IMMDeviceEnumerator> enumerator;
             check(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&enumerator)));
-            auto game = std::make_unique<Endpoint>(enumerator.Get(), output_id.c_str(), true, epoch);
-            std::unique_ptr<Endpoint> mic;
-            if (config.microphone_enabled) mic = std::make_unique<Endpoint>(enumerator.Get(), microphone_id.c_str(), false, epoch);
-            check(game->client->Start());
-            if (mic) check(mic->client->Start());
+            // Sources are checked every second and right after a device fails: they follow the Windows default, return
+            // to a chosen device that is back and add silence while there is none. The PCM timeline only gets a short
+            // silent gap; encoding and video never stop.
+            Source game{output_id, true, "Audio output"};
+            Source mic{microphone_id, false, "Microphone"};
+            auto sync = [&] {
+                game.sync(enumerator.Get(), epoch, note);
+                if (config.microphone_enabled) mic.sync(enumerator.Get(), epoch, note);
+            };
+            sync();
             ready.set_value(); signaled = true;
             int frame_samples = owner.codecs[0]->frame_size;
             int64_t cursor = 0;
-            HANDLE events[]{game->event.value, mic ? mic->event.value : game->event.value};
-            // Endpoints that follow the Windows default device are reopened in place when the default changes or the
-            // device disappears. The PCM timeline only gets a short silent gap; encoding and video never stop.
-            // An explicitly selected device that disappears still ends the session, since nothing can replace it.
-            auto reopen = [&](std::unique_ptr<Endpoint>& endpoint, bool loopback, const char* what) {
-                if (endpoint) endpoint->client->Stop(); // Best effort: an invalidated client may refuse.
-                endpoint = std::make_unique<Endpoint>(enumerator.Get(), L"", loopback, epoch);
-                check(endpoint->client->Start());
-                events[0] = game->event.value;
-                events[1] = mic ? mic->event.value : game->event.value;
-                if (note) note(std::string(what) + " changed; recording continues on the new Windows default device.");
-            };
-            auto follow_default = [&](std::unique_ptr<Endpoint>& endpoint, EDataFlow flow, bool loopback, const char* what) {
-                ComPtr<IMMDevice> current;
-                check(enumerator->GetDefaultAudioEndpoint(flow, eConsole, &current));
-                LPWSTR id = nullptr; check(current->GetId(&id));
-                bool changed = endpoint->device_id != id; CoTaskMemFree(id);
-                if (changed) reopen(endpoint, loopback, what);
-            };
-            auto read = [&](std::unique_ptr<Endpoint>& endpoint, bool follows_default, bool loopback, const char* what) {
-                try { endpoint->read(); }
-                catch (const winrt::hresult_error& e) {
-                    if (!follows_default || e.code() != AUDCLNT_E_DEVICE_INVALIDATED) throw;
-                    reopen(endpoint, loopback, what);
-                }
-            };
             auto next_device_check = Clock::now() + std::chrono::seconds(1);
+            // A dropped device is reconnected at once, but at most once a second: one that opens and then fails every
+            // read would otherwise be reopened every 10 ms on this real-time thread.
+            auto next_quick_sync = Clock::now();
             // One PCM frame per track, allocated once. av_frame_make_writable only copies if the encoder still holds it.
             std::vector<Frame> pcm;
             for (const auto& codec : owner.codecs) {
@@ -236,13 +284,16 @@ struct AudioCapture::Impl {
             }
             auto encode_until = [&](int64_t limit) {
                 while (cursor + frame_samples <= limit) {
+                    // A source without a device adds silence.
+                    const Timeline* game_pcm = game.endpoint ? &game.endpoint->timeline : nullptr;
+                    const Timeline* mic_pcm = mic.endpoint ? &mic.endpoint->timeline : nullptr;
                     for (int i = 0; i < static_cast<int>(owner.codecs.size()); ++i) {
                         auto* frame = pcm[i].get(); auto* codec = owner.codecs[i].get();
                         avcheck(av_frame_make_writable(frame), "Reuse AAC frame");
                         frame->pts = cursor;
                         for (int s = 0; s < frame_samples; ++s) for (int channel = 0; channel < 2; ++channel) {
-                            float g = game->timeline.get(cursor + s, channel);
-                            float m = mic ? mic->timeline.get(cursor + s, channel) * config.microphone_gain : 0;
+                            float g = game_pcm ? game_pcm->get(cursor + s, channel) : 0;
+                            float m = mic_pcm ? mic_pcm->get(cursor + s, channel) * config.microphone_gain : 0;
                             float value = config.separate_microphone ? (i == 0 ? g : m) : g + m;
                             reinterpret_cast<float*>(frame->data[channel])[s] = std::clamp(value, -1.f, 1.f);
                         }
@@ -254,25 +305,29 @@ struct AudioCapture::Impl {
                 }
             };
             while (!stop.stop_requested()) {
-                DWORD wait = WaitForMultipleObjects(mic ? 2 : 1, events, FALSE, 10);
-                if (wait == WAIT_FAILED) check(HRESULT_FROM_WIN32(GetLastError()));
-                read(game, output_id.empty(), true, "Default audio output");
-                if (mic) read(mic, microphone_id.empty(), false, "Default microphone");
-                if (Clock::now() >= next_device_check) {
-                    if (output_id.empty()) follow_default(game, eRender, true, "Default audio output");
-                    if (mic && microphone_id.empty()) follow_default(mic, eCapture, false, "Default microphone");
-                    next_device_check = Clock::now() + std::chrono::seconds(1);
+                HANDLE events[2]{};
+                DWORD count = 0;
+                for (Source* source : {&game, &mic}) if (source->endpoint) events[count++] = source->endpoint->event.value;
+                if (count == 0) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                else if (WaitForMultipleObjects(count, events, FALSE, 10) == WAIT_FAILED) check(HRESULT_FROM_WIN32(GetLastError()));
+                const bool game_ok = game.read(), mic_ok = mic.read();
+                const auto now = Clock::now();
+                const bool quick = (!game_ok || !mic_ok) && now >= next_quick_sync;
+                if (quick || now >= next_device_check) {
+                    sync();
+                    next_device_check = now + std::chrono::seconds(1);
+                    if (quick) next_quick_sync = now + std::chrono::seconds(1);
                 }
                 // A bounded 120ms jitter buffer on the shared video/WASAPI QPC timeline.
                 encode_until(av_rescale(qpc_100ns() - epoch, rate, 10'000'000) - rate * 120 / 1000);
             }
-            game->read(); if (mic) mic->read();
+            game.read(); mic.read();
             encode_until(av_rescale(qpc_100ns() - epoch, rate, 10'000'000));
-            game->client->Stop(); if (mic) mic->client->Stop();
+            for (Source* source : {&game, &mic}) if (source->endpoint) source->endpoint->client->Stop();
             for (int i = 0; i < static_cast<int>(owner.codecs.size()); ++i) drain(i, true);
         } catch (const winrt::hresult_error& e) {
             if (!signaled) ready.set_exception(std::current_exception());
-            else fail("WASAPI: " + winrt::to_string(e.message()) + " (selected device disconnected; restart buffer)");
+            else fail("WASAPI: " + winrt::to_string(e.message()));
         } catch (const std::exception& e) {
             if (!signaled) ready.set_exception(std::current_exception()); else fail(std::string("Audio: ") + e.what());
         } catch (...) {
@@ -281,7 +336,7 @@ struct AudioCapture::Impl {
     }
 };
 AudioCapture::AudioCapture(const hr_config& config, int64_t epoch, Emit emit, std::function<void(std::string)> fail,
-                           std::function<void(std::string)> note)
+                           std::function<void(int, std::string)> note)
     : impl(std::make_unique<Impl>(*this, config, epoch, std::move(emit), std::move(fail), std::move(note))) {
     codecs.push_back(audio_encoder());
     if (config.microphone_enabled && config.separate_microphone) codecs.push_back(audio_encoder());

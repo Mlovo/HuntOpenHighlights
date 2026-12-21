@@ -29,7 +29,8 @@ The FFmpeg version, enabled features and the vcpkg commit that pins every port's
 source and build recipe are in `native/vcpkg.json`. There is no `latest` resolution
 or download at app runtime. **ffmpeg.exe / ffprobe.exe are built only for tests and
 are not bundled as the recording backend.** A published build carries each linked
-library's license text in `licenses/`.
+library's license text in `licenses/`; a GitHub release attaches them, with this file
+and `LICENSE`, as `HuntReplayStudio-licenses.zip` beside the EXE.
 
 Relevant source locations:
 
@@ -66,9 +67,10 @@ their respective owners. No endorsement or certification is claimed.
 
 ## Managed dependencies
 
-- Google.Protobuf 3.36.2 — BSD-3-Clause; `licenses/Google.Protobuf.txt`.
-- Grpc.Tools 2.84.0 — Apache-2.0 build tools, not an end-user dependency.
-- Microsoft.Toolkit.Uwp.Notifications 7.1.3 — MIT, used for native Windows toasts.
+- Google.Protobuf 3.36.2: BSD-3-Clause; `licenses/Google.Protobuf.txt`.
+- Grpc.Tools 2.84.0: Apache-2.0 build tools, not an end-user dependency.
+- CommunityToolkit.Mvvm 8.4.2: MIT.
+- System.ServiceProcess.ServiceController 8.0.1: MIT, part of .NET.
 
 These are fixed package versions in the project files. Preserve upstream notices
 for all resolved/transitive dependencies in a shipped source/binary bundle.

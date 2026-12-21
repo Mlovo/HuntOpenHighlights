@@ -164,7 +164,7 @@ public partial class App : Application
         tray.DoubleClick += (_, _) => Dispatcher.Invoke(() => window?.ShowStudio());
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add(loc["Tray.Open"], null, (_, _) => Dispatcher.Invoke(() => window?.ShowStudio()));
-        menu.Items.Add(loc["Tray.Save"], null, (_, _) => Dispatcher.Invoke(() => model?.SaveCommand.Execute(null)));
+        menu.Items.Add(loc["Tray.Save"], null, (_, _) => Dispatcher.Invoke(() => model?.SaveNow()));
         menu.Items.Add(loc["Tray.Toggle"], null, (_, _) => Dispatcher.Invoke(() => model?.ToggleBufferCommand.Execute(null)));
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add(loc["Tray.Exit"], null, async (_, _) => await ExitAsync());

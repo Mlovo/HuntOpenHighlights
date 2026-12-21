@@ -44,6 +44,18 @@ internal static class DiagnosticsService
         });
         foreach (var device in devices.Where(d => d.Kind is 0 or 1 or 2))
             report.AppendLine($"      {(device.Kind == 0 ? "DISPLAY" : device.Kind == 1 ? "OUTPUT" : "MIC")} · {device.Name}{(device.IsDefault ? " [default]" : "")}");
+        // A missing sound device no longer stops recording (its track is silent), so the live test below passes without it.
+        Check(Text.Get("Diag.AudioCheck"), () =>
+        {
+            if (devices.Count == 0) throw new IOException(Text.Get("Diag.NoDevices"));
+            var audio = settings.Audio;
+            bool Has(int kind, string id) => devices.Any(d => d.Kind == kind && (id.Length == 0 || d.Id == id));
+            var problems = new List<string>();
+            if (!Has(1, "")) problems.Add(Text.Get("Diag.NoOutput"));
+            else if (!Has(1, audio.OutputDeviceId)) problems.Add(Text.Get("Diag.OutputMissing"));
+            if (audio.MicrophoneEnabled && !Has(2, audio.MicrophoneDeviceId)) problems.Add(Text.Get("Diag.MicMissing"));
+            return problems.Count == 0 ? Text.Get("Diag.AudioOk") : throw new IOException(string.Join(" ", problems));
+        });
         Check(Text.Get("Diag.EncoderCheck"), () =>
         {
             var status = recorder.Status;

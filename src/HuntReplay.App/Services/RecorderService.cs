@@ -190,14 +190,20 @@ internal sealed class RecorderService : IAsyncDisposable
         Changed?.Invoke();
     }
 
-    public async Task ApplySettingsAsync(StudioSettings value)
+    /// <summary>
+    /// Replaces the settings. Capture stops only when they record differently (StudioSettings.RecordsLike), so a change
+    /// of storage or system settings keeps the replay buffer; returns whether it stopped, for the caller to start again.
+    /// </summary>
+    public async Task<bool> ApplySettingsAsync(StudioSettings value)
     {
         value.Validate();
         await lifecycle.WaitAsync().ConfigureAwait(false);
         try
         {
-            await StopCoreAsync().ConfigureAwait(false);
+            bool restart = !value.RecordsLike(Settings);
+            if (restart) await StopCoreAsync().ConfigureAwait(false);
             lock (state) settings = value.Clone();
+            return restart;
         }
         finally { lifecycle.Release(); }
     }

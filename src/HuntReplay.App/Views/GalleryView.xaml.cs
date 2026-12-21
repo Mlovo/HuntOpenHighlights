@@ -59,11 +59,19 @@ public partial class GalleryView : UserControl
     private Window? fullscreen;
     private CancellationTokenSource? exportCts;
 
+    // Opening a clip reads the file three times, creates a GPU decoder and starts the sound device (100-200 ms), so it
+    // runs off the UI thread, one open at a time. Close() or a newer clip makes a running open stale: its player closes unseen.
+    private readonly SemaphoreSlim openGate = new(1, 1);
+    private int openVersion;
+    private bool opening;
+    private Action? afterOpen; // What a click asked of the clip still opening: trim it, or play it.
+
     // Async Seek Infrastructure for Smooth Scrubbing
     private readonly object asyncSeekLock = new();
     private double? pendingLiveSeekTime;
     private bool isAsyncSeeking;
     private bool isLiveSeeking;
+    private long settleUntil; // TickCount64 until which a paused player still copies frames after a seek.
 
     public GalleryView()
     {
@@ -89,11 +97,7 @@ public partial class GalleryView : UserControl
     {
         if (playerHandle == IntPtr.Zero || bitmap is null) return;
         NativeMethods.hr_player_get_state(playerHandle, out int isPlaying, out int isEnded, out double currentPts);
-        if (isEnded == 1)
-        {
-            ShowPaused();
-            timer.Stop();
-        }
+        if (isEnded == 1) ShowPaused();
         if (isPlaying == 1)
         {
             CopyLatestFrame(playerHandle);
@@ -108,7 +112,7 @@ public partial class GalleryView : UserControl
                     isPreviewingFragment = false;
 
                     NativeMethods.hr_player_seek(playerHandle, trimEnd);
-                    RefreshCurrentFrame();
+                    RefreshAfterSeek();
                     TrimSlider.Playhead = trimEnd;
                     PositionText.Text = $"{VideoTrimmingFormatters.FormatTime(trimEnd)} / {VideoTrimmingFormatters.FormatTime(naturalDuration)}";
                 }
@@ -129,6 +133,9 @@ public partial class GalleryView : UserControl
                 updating = false;
             }
         }
+        // Paused: a seek that outlasted player_seek's 300 ms wait publishes its frame later (see RefreshAfterSeek).
+        else if (Environment.TickCount64 < settleUntil) CopyLatestFrame(playerHandle);
+        else timer.Stop();
     }
 
     private void ContextChanged(object sender, DependencyPropertyChangedEventArgs e)
@@ -141,6 +148,9 @@ public partial class GalleryView : UserControl
     {
         timer.Stop();
         playing = false;
+        openVersion++;
+        opening = false;
+        afterOpen = null;
         currentPath = null;
         currentClipId = null;
         currentMarkers = [];
@@ -256,7 +266,7 @@ public partial class GalleryView : UserControl
     private void ShowPreview()
     {
         var clip = (DataContext as MainViewModel)?.PreviewClip;
-        if (clip is not null && playerHandle != IntPtr.Zero && currentPath == clip.Clip.FullPath) return;
+        if (clip is not null && (playerHandle != IntPtr.Zero || opening) && currentPath == clip.Clip.FullPath) return;
         // Close() would cancel the fragment being saved; the chosen clip opens when the save is done (SaveFragmentClick).
         if (isExporting) { UpdateStatusMessage(Loc["Gallery.OpensAfterSave"]); return; }
         Close();
@@ -293,8 +303,14 @@ public partial class GalleryView : UserControl
     {
         if (DataContext is MainViewModel model) model.PreviewClip = clip;
         ShowPreview();
-        EnterTrimMode();
-        PlayerImage.BringIntoView();
+        WhenOpen(() => { EnterTrimMode(); PlayerImage.BringIntoView(); });
+    }
+
+    // Runs the action now when the clip is in the player, else once its open in the background has finished.
+    private void WhenOpen(Action action)
+    {
+        if (playerHandle != IntPtr.Zero) action();
+        else if (opening) afterOpen = action;
     }
 
     // Esc clears the selection; Enter previews the focused card, or plays and pauses it once it is in the player.
@@ -336,25 +352,36 @@ public partial class GalleryView : UserControl
         model.SelectedClips = ClipList.SelectedItems.Cast<ClipViewModel>().ToArray();
     }
 
-    private void LoadVideo(string path)
+    private async void LoadVideo(string path)
     {
+        int version = ++openVersion;
+        opening = true;
+        PlayerHint.Visibility = Visibility.Visible;
+        PlayerHintText.Text = Loc["Gallery.Opening"];
+        await openGate.WaitAsync();
         try
         {
-            int w = 0, h = 0;
-            double dur = 0;
-            IntPtr opened = IntPtr.Zero;
-            int res = NativeMethods.hr_player_open(path, out opened, out w, out h, out dur);
+            if (version != openVersion) return; // A newer clip or Close() came while waiting.
+            var (res, opened, w, h, dur) = await Task.Run(() =>
+            {
+                int result = NativeMethods.hr_player_open(path, out IntPtr player, out int width, out int height, out double duration);
+                return (result, player, width, height, duration);
+            });
+            if (version != openVersion)
+            {
+                if (opened != IntPtr.Zero) _ = Task.Run(() => NativeMethods.hr_player_close(opened)); // Never shown, so nothing else holds it.
+                return;
+            }
+            opening = false;
             if (res < 0 || opened == IntPtr.Zero)
             {
-                PlayerHint.Visibility = Visibility.Visible;
-                PlayerHintText.Text = LocalizationService.Instance["Gallery.OpenFailed"];
+                afterOpen = null;
+                PlayerHintText.Text = Loc["Gallery.OpenFailed"];
                 return;
             }
 
-            lock (playerLock)
-            {
-                playerHandle = opened;
-            }
+            // Not under playerLock: a preview decode can hold it, and the UI thread must never wait for that (see Close).
+            Volatile.Write(ref playerHandle, opened);
 
             videoWidth = w;
             videoHeight = h;
@@ -379,12 +406,19 @@ public partial class GalleryView : UserControl
             TrimButton.IsEnabled = canTrim;
 
             PreloadThumbnails(opened, naturalDuration);
+            var then = afterOpen;
+            afterOpen = null;
+            then?.Invoke();
         }
         catch (Exception ex)
         {
+            if (version != openVersion) return;
+            opening = false;
+            afterOpen = null;
             PlayerHint.Visibility = Visibility.Visible;
             PlayerHintText.Text = Loc.Format("Gallery.PlayerError", ex.Message);
         }
+        finally { openGate.Release(); }
     }
 
     private void PreloadThumbnails(IntPtr handle, double duration)
@@ -571,6 +605,16 @@ public partial class GalleryView : UserControl
         }
     }
 
+    // Shows the frame a seek landed on. player_seek waits at most 300 ms, and a slower seek publishes its frame later,
+    // which nothing else would copy while paused: the render ticker keeps picking frames up for a moment.
+    private void RefreshAfterSeek()
+    {
+        RefreshCurrentFrame();
+        if (playerHandle == IntPtr.Zero) return;
+        settleUntil = Environment.TickCount64 + 1500;
+        timer.Start();
+    }
+
     private void RefreshCurrentFrame()
     {
         if (bitmap is null || playerHandle == IntPtr.Zero) return;
@@ -625,7 +669,7 @@ public partial class GalleryView : UserControl
                     }
                 }
 
-                Dispatcher.BeginInvoke(new Action(RefreshCurrentFrame), DispatcherPriority.Render);
+                Dispatcher.BeginInvoke(new Action(RefreshAfterSeek), DispatcherPriority.Render);
             }
         });
     }
@@ -801,7 +845,7 @@ public partial class GalleryView : UserControl
         if (DataContext is not MainViewModel model || model.SelectedClips.Count == 0) return;
         model.PreviewClip = model.SelectedClips[0];
         ShowPreview();
-        if (!playing && playerHandle != IntPtr.Zero) PlayPause(this, e);
+        WhenOpen(() => { if (!playing) PlayPause(this, new RoutedEventArgs()); });
     }
 
 
@@ -1310,7 +1354,9 @@ public partial class GalleryView : UserControl
                     GroupId = "",
                     CreatedAt = DateTimeOffset.Now,
                     DurationSeconds = Math.Max(0.1, end - start),
-                    Encoder = "stream copy",
+                    // No Encoder: a cut that does not start on a keyframe is re-encoded, and the engine does not say which it was.
+                    // The source's events inside the fragment keep their place on its timeline.
+                    Markers = currentMarkers.Where(m => m.Seconds >= start && m.Seconds <= end).Select(m => m with { Seconds = m.Seconds - start }).ToArray(),
                     TruncatedStart = false,
                     TruncatedEnd = false
                 };

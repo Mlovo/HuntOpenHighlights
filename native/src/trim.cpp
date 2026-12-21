@@ -746,8 +746,11 @@ public:
 private:
     void encode(bool flush, std::vector<int64_t>& last_dts) {
         int size = enc_->frame_size > 0 ? enc_->frame_size : 1024;
-        while (pending_.left.size() >= static_cast<size_t>(size) || (flush && !pending_.left.empty())) {
-            int n = std::min<int>(size, static_cast<int>(pending_.left.size()));
+        // Frames are read at a moving offset and the sent samples erased once at the end. Erasing every frame from the
+        // front moved the whole rest each time: quadratic, most of a minute of copying for a 5-minute clip.
+        size_t used = 0;
+        while (pending_.left.size() - used >= static_cast<size_t>(size) || (flush && used < pending_.left.size())) {
+            int n = std::min<int>(size, static_cast<int>(pending_.left.size() - used));
             auto frame = make_frame();
             frame->nb_samples = size; frame->format = enc_->sample_fmt; frame->sample_rate = mixed_rate;
             avcheck(av_channel_layout_copy(&frame->ch_layout, &enc_->ch_layout), "Copy mixed audio layout");
@@ -755,15 +758,18 @@ private:
             std::vector<float>* channels[2] = {&pending_.left, &pending_.right};
             for (int c = 0; c < 2; ++c) {
                 auto* out = reinterpret_cast<float*>(frame->data[c]);
-                std::copy_n(channels[c]->begin(), n, out);
+                std::copy_n(channels[c]->data() + used, n, out);
                 std::fill(out + n, out + size, 0.f); // The last frame is padded with silence.
-                channels[c]->erase(channels[c]->begin(), channels[c]->begin() + n);
             }
+            used += static_cast<size_t>(n);
             frame->pts = written_;
             written_ += size;
             avcheck(avcodec_send_frame(enc_.get(), frame.get()), "Send samples to mixed audio encoder");
             receive(last_dts);
         }
+        const auto sent = static_cast<std::ptrdiff_t>(used);
+        pending_.left.erase(pending_.left.begin(), pending_.left.begin() + sent);
+        pending_.right.erase(pending_.right.begin(), pending_.right.begin() + sent);
     }
 
     void receive(std::vector<int64_t>& last_dts) {

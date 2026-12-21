@@ -187,7 +187,7 @@ void Session::capture(std::stop_token stop, std::promise<void> ready) {
         epoch_100ns = qpc_100ns();
         audio = std::make_unique<AudioCapture>(config, epoch_100ns, callback,
             [this](std::string message) { log(2, message); failed = true; },
-            [this](std::string message) { log(1, message); });
+            [this](int level, std::string message) { log(level, message); });
         // Audio parameters are final now; video parameters are frozen on the first packet.
         for (AVCodecContext* codec : {video->codec.get()}) {
             auto* p = avcodec_parameters_alloc(); if (!p) throw std::bad_alloc();

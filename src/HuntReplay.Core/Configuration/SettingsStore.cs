@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using HuntReplay.Core.Localization;
 
@@ -22,10 +23,19 @@ public sealed class SettingsStore(string path)
         }
         catch (Exception ex) when (ex is JsonException or InvalidDataException or IOException or UnauthorizedAccessException)
         {
-            // Preserve corrupt/future configs. The user can inspect them before saving again.
-            LoadWarning = Text.Format("Settings.LoadFailed", ex.Message);
+            // The defaults returned here are saved over the file (the setup wizard runs again) and .bak follows every
+            // save, so a corrupt or newer config is copied aside once, where no save reaches it.
+            LoadWarning = Text.Format("Settings.LoadFailed", ex.Message, KeepUnreadable());
             return new();
         }
+    }
+
+    // The name the unreadable settings are kept under: a copy beside them, or the file itself when it cannot be read.
+    private string KeepUnreadable()
+    {
+        var copy = Path.ChangeExtension(FilePath, null) + ".unreadable-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + ".json";
+        try { File.Copy(FilePath, copy); return Path.GetFileName(copy); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return Path.GetFileName(FilePath); }
     }
 
     public void Save(StudioSettings value)

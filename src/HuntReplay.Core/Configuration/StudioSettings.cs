@@ -68,6 +68,14 @@ public sealed class StudioSettings
         return string.Equals(a, b, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// True when <paramref name="other"/> records the same way: video, sound and replay are equal. Only a change there
+    /// restarts capture; storage and system settings are read each time they are used.
+    /// </summary>
+    public bool RecordsLike(StudioSettings other) => string.Equals(CaptureJson(this), CaptureJson(other), StringComparison.Ordinal);
+
+    private static string CaptureJson(StudioSettings s) => JsonSerializer.Serialize(new { s.Video, s.Audio, s.Replay }, JsonOptions);
+
     public void Validate()
     {
         if (SchemaVersion != 1) throw new InvalidDataException(Text.Get("Settings.UnsupportedSchema"));

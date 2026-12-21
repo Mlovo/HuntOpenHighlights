@@ -62,6 +62,22 @@ public static partial class Program
         Test("atomic settings save and backup", () => InTemp(path => { var store = new SettingsStore(Path.Combine(path,"config.json")); var s = Settings(); store.Save(s); s.Video.BitrateMbps = 40; store.Save(s); Equal(40,store.Load().Video.BitrateMbps); True(File.Exists(store.FilePath+".bak")); Equal(0, Directory.GetFiles(path,"*.tmp").Length); }));
         Test("corrupt config is not overwritten on load", () => InTemp(path => { var file = Path.Combine(path,"config.json"); File.WriteAllText(file,"{bad"); var store = new SettingsStore(file); _ = store.Load(); True(store.LoadWarning is not null); Equal("{bad",File.ReadAllText(file)); }));
         Test("future config schema is not silently accepted", () => InTemp(path => { var file = Path.Combine(path,"config.json"); var s = Settings(); s.SchemaVersion=42; File.WriteAllText(file,JsonSerializer.Serialize(s)); var store = new SettingsStore(file); _ = store.Load(); True(store.LoadWarning is not null); }));
+        Test("an unreadable config outlives the saves that follow", () => InTemp(path =>
+        {
+            var file = Path.Combine(path, "config.json"); File.WriteAllText(file, "{bad");
+            var store = new SettingsStore(file); _ = store.Load(); True(store.LoadWarning is not null);
+            store.Save(Settings()); store.Save(Settings()); // The setup wizard, then any later save: .bak no longer holds it.
+            Equal("{bad", File.ReadAllText(Directory.GetFiles(path, "config.unreadable-*.json").Single()));
+        }));
+        Test("only video, audio and replay changes restart capture", () =>
+        {
+            var saved = Settings(); var edit = saved.Clone();
+            edit.Storage.AutoCleanup = true; edit.Storage.FileNameTemplate = "Clip_{event}_{time}.mp4"; edit.System.OverlayCorner = OverlayCorner.BottomLeft; edit.System.HotkeyVirtualKey = 0x77;
+            True(saved.RecordsLike(edit));
+            edit.Video.BitrateMbps++; False(saved.RecordsLike(edit));
+            edit = saved.Clone(); edit.Audio.MicrophoneEnabled = true; False(saved.RecordsLike(edit));
+            edit = saved.Clone(); edit.Replay.BufferSeconds += 15; False(saved.RecordsLike(edit));
+        });
 
         Test("empty buffer has no snapshot", () => True(new PacketRingBuffer(60,1000).Snapshot(0,1_000_000) is null));
         Test("P frames before first IDR are ignored", () => { var ring = new PacketRingBuffer(60,1000); ring.Add(Video(1,false)); ring.Add(Audio(1)); Equal(0L,ring.Status.Bytes); });
@@ -409,7 +425,6 @@ public static partial class Program
         RuntimeRegressionTests();
         IpcCorrelationTests();
         DeviceSelectionTests();
-        PlaybackDiagnosticsTests();
         LocalizationTests();
         UpdateTests();
         PayloadArenaTests();

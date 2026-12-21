@@ -2,6 +2,48 @@
 
 All notable changes to **HuntReplay Studio** are documented in this file.
 
+## [Unreleased]
+
+### Changed
+- Saving settings restarts the buffer only when video, audio or replay settings change; other changes apply at once and keep the replay buffer.
+- The gallery opens a clip in the background, so the window no longer freezes while you switch clips.
+- Releases attach the license texts (`HuntReplayStudio-licenses.zip`) and `SHA256SUMS.txt` beside the EXE. Publishing runs apart from the build, with its action pinned to a commit.
+
+### Fixed
+- A missing or unplugged microphone or audio output no longer stops recording: its track records silence and reconnects when the device returns. A chosen output that is gone gives way to the Windows default device.
+- The player could freeze the window when a clip was switched during a seek.
+- A slow seek could leave a paused picture that did not match the slider, and could let the next seek end early.
+- Merge and Copy for Discord no longer spend tens of seconds on the sound of a long clip.
+- A quick second press of the save hotkey no longer saves a second clip.
+- An unreadable or newer config.json is kept as a copy instead of being lost after the next saves.
+- Fragments cut in the player keep the event markers of their clip.
+
+---
+
+## [0.2.4] - 2026-12-15
+
+### Added
+- **Merge**: a match or a whole session joins into one clip that keeps the moments around each event. Clips recorded with other settings are re-encoded to fit, and a separately recorded microphone is mixed in. A progress card shows the job, with Cancel.
+- **9:16 clip** for TikTok and Shorts from a match or a session.
+- **Copy a clip** from its card and paste it into Discord or Telegram; **Copy for Discord** re-encodes a clip over 10 MB to fit.
+- **Session statistics** on the Overview, compared with the session before.
+- Auto-cleanup can also remove clips past an age, and warns when starred clips alone exceed the size limit.
+
+### Changed
+- App dialogs replace the Windows message boxes; Delete buttons are red.
+- Gallery sessions fold away, fragments are filed apart from match times, and the gallery lists every clip, not only the newest 500.
+- The Overview keeps the last error until it is dismissed and fits smaller windows; text sizes come from one type scale.
+- Releases are unsigned: the signing service did not approve the project.
+
+### Fixed
+- A UI error no longer closes the recorder, and the clip scheduler survives a failed pass.
+- Saving a fragment survives switching pages and choosing another clip; saving over a clip leaves one record.
+- A clip renamed in Explorer keeps its record and its star.
+- A saved clip no longer re-reads the whole library.
+- Driver and video memory show for adapters that share a name.
+
+---
+
 ## [0.2.3] - 2026-12-05
 
 ### Added

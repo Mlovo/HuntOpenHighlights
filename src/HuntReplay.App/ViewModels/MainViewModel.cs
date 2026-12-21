@@ -495,7 +495,7 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
         await operation.WaitAsync(); Busy = true;
         try
         {
-            hotkey = new HotkeyService(window, () => SaveCommand.Execute(null));
+            hotkey = new HotkeyService(window, SaveNow);
             try { hotkey.Register(recorder.Settings.System.HotkeyVirtualKey); } catch (Exception ex) { Error(ex); }
             try { DesktopIntegration.ConfigureStartup(recorder.Settings.System.StartWithWindows, portable); } catch (Exception ex) { Error(ex); }
             await ReloadDevicesAsync();
@@ -506,6 +506,16 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
             _ = Task.Run(() => CheckUpdateSilentAsync(stop.Token));
         }
         finally { Busy = false; operation.Release(); }
+    }
+
+    /// <summary>
+    /// Manual save from the hotkey or the tray. Execute alone does not wait for a save under way (only the button's
+    /// CanExecute does), so a quick second press made a second, nearly identical clip.
+    /// </summary>
+    public void SaveNow()
+    {
+        if (SaveCommand is IAsyncRelayCommand { IsRunning: true }) return;
+        SaveCommand.Execute(null);
     }
 
     private async Task ReloadDevicesAsync()
@@ -695,7 +705,7 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
             hotkey?.Register(updated.System.HotkeyVirtualKey);
             DesktopIntegration.ConfigureStartup(updated.System.StartWithWindows, portable);
             store.Save(updated);
-            await recorder.ApplySettingsAsync(updated);
+            bool restarted = await recorder.ApplySettingsAsync(updated);
             committed = true;
             SettingsEdit = updated.Clone();
             await ReloadDevicesAsync();
@@ -705,12 +715,13 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
             int pid = (int)pipe.Games.FirstOrDefault().Pid;
             var processes = ProcessSnapshot.Take();
             bool gameActive = GameWindow.Find(processes, pid) != IntPtr.Zero || pipe.Games.Count > 0 || GameWindow.HasGameProcess(processes, pid);
-            bool shouldRun = wasRunning || (updated.System.AutoBufferWithGame && gameActive);
+            // Capture that kept running needs no start; a stopped one starts again here, or later from the game watcher.
+            bool shouldRun = restarted && (wasRunning || (updated.System.AutoBufferWithGame && gameActive));
             if (shouldRun)
             {
                 await StartCurrentAsync();
             }
-            log.Write(Loc[shouldRun ? "Log.SettingsAppliedRestarted" : "Log.SettingsAppliedIdle"]);
+            log.Write(restarted ? Loc[shouldRun ? "Log.SettingsAppliedRestarted" : "Log.SettingsAppliedIdle"] : Loc["Log.SettingsAppliedLive"]);
         }
         catch
         {
@@ -1052,12 +1063,6 @@ internal sealed class MainViewModel : ObservableObject, IAsyncDisposable
         Message = Loc.Format("Support.Copied", channel.Name);
     }
     public void Error(Exception ex) { Message = ex.Message; log.Write(ex.Message, "ERROR"); }
-    // A preview failure is not an export failure: the saved MP4 stays as written, so this is a warning, not an error.
-    public void PlaybackFailed(int hresult, string fileName)
-    {
-        Message = Loc.Format("Status.PlaybackFailed", fileName, PlaybackDiagnostics.Code(hresult));
-        log.Write(PlaybackDiagnostics.LogLine(hresult, fileName), "WARN");
-    }
     private async Task CheckUpdateSilentAsync(CancellationToken token)
     {
         try

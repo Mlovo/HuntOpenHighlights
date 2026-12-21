@@ -176,9 +176,9 @@ class AudioCapture {
     std::unique_ptr<Impl> impl;
 public:
     std::vector<Codec> codecs;
-    // note receives non-fatal events, such as capture moving to a new Windows default device.
+    // note receives events that do not stop the recording: level 1 for a device change, 2 for a missing device.
     AudioCapture(const hr_config& config, int64_t epoch_100ns, Emit emit,
-                 std::function<void(std::string)> fail, std::function<void(std::string)> note = {});
+                 std::function<void(std::string)> fail, std::function<void(int, std::string)> note = {});
     ~AudioCapture();
     void start();
     void stop();

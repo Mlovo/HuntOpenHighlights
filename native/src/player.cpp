@@ -223,7 +223,8 @@ struct PlayerImpl {
 
     std::mutex seek_mutex;
     std::condition_variable seek_done_cv;
-    std::atomic<bool> seek_done{true}; // No seek is pending until player_seek requests one.
+    // Seeks are numbered and player_seek waits for its own number, so a seek that lands late cannot release a newer one.
+    std::atomic<uint64_t> seek_requested_gen{0}, seek_done_gen{0}; // Equal: no seek is pending.
 
     std::mutex preview_mutex;
     AVFormatContext* preview_format = nullptr;
@@ -233,9 +234,14 @@ struct PlayerImpl {
     double clock_start_pts = 0.0;
 
     ~PlayerImpl() {
-        stop_worker = true;
-        playing = false;
-        seek_done = true;
+        {
+            // Flags the worker waits on change under its mutex: a wakeup sent between its check and its sleep would be
+            // lost, and join() below would wait forever. player_play and player_seek do the same.
+            std::lock_guard<std::mutex> lock(cv_mutex);
+            stop_worker = true;
+            playing = false;
+        }
+        seek_done_gen = seek_requested_gen.load();
         cv.notify_all();
         seek_done_cv.notify_all();
         if (worker.joinable()) worker.join();
@@ -326,10 +332,17 @@ struct PlayerImpl {
             if (stop_worker) break;
 
             if (seek_requested) {
-                double target = seek_target_sec.load();
-                seek_requested = false;
+                double target;
+                uint64_t generation;
+                {
+                    // Target and number are taken together: a request landing between the two would mislabel this seek.
+                    std::lock_guard<std::mutex> lock(seek_mutex);
+                    target = seek_target_sec.load();
+                    generation = seek_requested_gen.load();
+                    seek_requested = false;
+                }
                 perform_seek(target);
-                seek_done = true;
+                { std::lock_guard<std::mutex> lock(seek_mutex); seek_done_gen = generation; } // Under player_seek's mutex, for the same reason.
                 seek_done_cv.notify_all();
                 continue;
             }
@@ -434,6 +447,7 @@ static bool decodes_on_gpu(const std::string& filename, int stream, const AVCode
 
 hr_player* player_open(const wchar_t* path, int32_t* width, int32_t* height, double* duration) {
     if (!path || !width || !height || !duration) throw std::runtime_error("Invalid player arguments.");
+    Apartment apartment; // COM for the WASAPI device below: Studio opens clips on a thread-pool thread.
     auto player = std::make_unique<PlayerImpl>();
     std::string filename = utf8(path);
 
@@ -541,11 +555,11 @@ void player_play(hr_player* ptr) {
     if (player->ended) player_seek(ptr, 0.0);
     // A seek still running on the worker (player_seek waits at most 300 ms) restarts the clock itself when it
     // lands; starting it here from the pre-seek position would pace playback from the wrong point.
-    if (player->seek_done && !player->seek_requested) {
+    if (player->seek_done_gen.load() == player->seek_requested_gen.load()) {
         player->clock_start_qpc = qpc_100ns();
         player->clock_start_pts = player->current_pts_sec.load();
     }
-    player->playing = true;
+    { std::lock_guard<std::mutex> lock(player->cv_mutex); player->playing = true; }
     if (player->audio_playback && player->audio_playback->client) player->audio_playback->client->Start();
     player->cv.notify_one();
 }
@@ -561,11 +575,12 @@ void player_seek(hr_player* ptr, double seconds) {
     if (!ptr) return;
     auto* player = reinterpret_cast<PlayerImpl*>(ptr);
     std::unique_lock<std::mutex> lock(player->seek_mutex);
-    player->seek_done = false;
+    const uint64_t mine = ++player->seek_requested_gen;
     player->seek_target_sec = seconds;
-    player->seek_requested = true;
+    { std::lock_guard<std::mutex> wake(player->cv_mutex); player->seek_requested = true; }
     player->cv.notify_one();
-    player->seek_done_cv.wait_for(lock, std::chrono::milliseconds(300), [&] { return player->seek_done.load(); });
+    // A newer seek that lands first counts too: it replaced this one's target.
+    player->seek_done_cv.wait_for(lock, std::chrono::milliseconds(300), [&] { return player->seek_done_gen.load() >= mine; });
 }
 
 void player_get_state(hr_player* ptr, int32_t* is_playing, int32_t* is_ended, double* current_pts) {
