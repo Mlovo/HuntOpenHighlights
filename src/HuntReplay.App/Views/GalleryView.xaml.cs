@@ -330,7 +330,11 @@ public partial class GalleryView : UserControl
             {
                 ClipList.ScrollIntoView(next);
                 model.PreviewClip = next;
-                (ClipList.ItemContainerGenerator.ContainerFromItem(next) as ListBoxItem)?.Focus();
+                // ListBox selects the item that keyboard focus moves to (ListBox.OnGotKeyboardFocus), replacing the
+                // selection; in Multiple mode it only moves the anchor. Switching modes leaves the selection as it is.
+                ClipList.SelectionMode = SelectionMode.Multiple;
+                try { (ClipList.ItemContainerGenerator.ContainerFromItem(next) as ListBoxItem)?.Focus(); }
+                finally { ClipList.SelectionMode = SelectionMode.Extended; }
             }
             e.Handled = step != 0;
             return;

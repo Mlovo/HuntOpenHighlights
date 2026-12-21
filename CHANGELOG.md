@@ -16,6 +16,8 @@ All notable changes to **HuntReplay Studio** are documented in this file.
 - A slow seek could leave a paused picture that did not match the slider, and could let the next seek end early.
 - Merge and Copy for Discord no longer spend tens of seconds on the sound of a long clip.
 - A quick second press of the save hotkey no longer saves a second clip.
+- Arrow keys in the clip list open the next clip without ticking it or replacing the selection, as intended.
+- Esc, Backspace or a letter key in the clip list no longer ticks the first clip.
 - An unreadable or newer config.json is kept as a copy instead of being lost after the next saves.
 - Fragments cut in the player keep the event markers of their clip.
 

@@ -544,7 +544,8 @@
                 <TextBlock Text="{Binding FilteredEmptyTitle}" FontSize="{DynamicResource TextSubtitle}" FontWeight="SemiBold" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
                 <TextBlock Text="{Binding FilteredEmptyDesc}" Style="{DynamicResource MutedText}" Margin="0,8,0,0" TextAlignment="Center"/>
               </StackPanel>
-              <ListBox x:Name="ClipList" ItemsSource="{Binding FilteredClips}" SelectedItem="{Binding SelectedClip}" SelectionMode="Extended" SelectionChanged="SelectionChanged" PreviewKeyDown="ClipListKeyDown" PreviewMouseWheel="ClipListMouseWheel" ContextMenuOpening="ClipListContextMenuOpening"
+              <!-- No type-to-search: clips have no text to find, and it took Esc, Backspace or H as a match and selected the first clip. -->
+              <ListBox x:Name="ClipList" ItemsSource="{Binding FilteredClips}" SelectedItem="{Binding SelectedClip}" SelectionMode="Extended" IsTextSearchEnabled="False" SelectionChanged="SelectionChanged" PreviewKeyDown="ClipListKeyDown" PreviewMouseWheel="ClipListMouseWheel" ContextMenuOpening="ClipListContextMenuOpening"
                        ItemTemplate="{StaticResource ListCard}" ItemsPanel="{StaticResource ListPanel}" VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.IsVirtualizingWhenGrouping="True"
                        Background="Transparent" BorderThickness="0" Padding="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled" Visibility="{Binding HasClips, Converter={StaticResource BoolVisibility}}" HorizontalContentAlignment="Stretch">
                 <!-- Right-click, Shift+F10 or a card's ⋯ open the same menu. On a clip in the selection it acts on the whole selection; on any other clip it acts on that clip alone (Tag). -->
