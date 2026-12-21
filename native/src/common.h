@@ -132,8 +132,8 @@ public:
             WaitForSingleObject(timer.value, INFINITE) == WAIT_OBJECT_0) return;
         std::this_thread::sleep_for(duration); // Older Windows or a failed timer: coarse but correct.
     }
-    void sleep_until(std::chrono::steady_clock::time_point deadline) {
-        sleep_for(deadline - std::chrono::steady_clock::now());
+    void sleep_until(int64_t deadline_100ns) { // On the qpc_100ns() clock.
+        sleep_for(std::chrono::duration<int64_t, std::ratio<1, 10'000'000>>(deadline_100ns - qpc_100ns()));
     }
 };
 

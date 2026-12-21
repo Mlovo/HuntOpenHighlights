@@ -206,10 +206,7 @@ void Session::capture(std::stop_token stop, std::promise<void> ready) {
         int64_t last_pts = -1;
         int64_t last_arrival = epoch_100ns;
         PreciseTimer pacer;
-        auto next = Clock::now();
-        const auto interval = std::chrono::nanoseconds(1'000'000'000 / config.fps);
         while (!stop.stop_requested() && !failed && !closed->load()) {
-            next += interval;
             for (int attempts = 0; attempts < 3; ++attempts) {
                 auto frame = pool.TryGetNextFrame();
                 if (!frame) break;
@@ -240,8 +237,8 @@ void Session::capture(std::stop_token stop, std::promise<void> ready) {
             }
             auto now = qpc_100ns();
             stale = now - last_arrival > 20'000'000;
+            const int64_t pts = av_rescale(now - epoch_100ns, config.fps, 10'000'000);
             if (last_texture) {
-                int64_t pts = av_rescale(now - epoch_100ns, config.fps, 10'000'000);
                 if (pts > last_pts) {
                     if (last_pts >= 0) dropped += std::max<int64_t>(0, pts - last_pts - 1);
                     video->encode(last_texture.Get(), input_width, input_height, pts);
@@ -250,8 +247,9 @@ void Session::capture(std::stop_token stop, std::promise<void> ready) {
             } else if (now - epoch_100ns > 50'000'000) {
                 throw std::runtime_error("WGC returned no frames for 5 seconds. Restore the window / disable protected or exclusive presentation.");
             }
-            if (next < Clock::now() - interval) next = Clock::now();
-            pacer.sleep_until(next);
+            // The exact time of the next frame, the middle of the span that rounds to it. When the loop woke near the
+            // edge of that span, jitter put it on either side by chance, and up to a quarter of the frames were lost.
+            pacer.sleep_until(epoch_100ns + av_rescale(pts + 1, 10'000'000, config.fps));
         }
         if (closed->load()) log(1, "Capture target closed.");
         capture_session.Close(); capture_session = nullptr;
