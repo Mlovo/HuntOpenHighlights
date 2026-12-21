@@ -7,6 +7,7 @@ All notable changes to **HuntReplay Studio** are documented in this file.
 ### Changed
 - Saving settings restarts the buffer only when video, audio or replay settings change; other changes apply at once and keep the replay buffer.
 - The gallery opens a clip in the background, so the window no longer freezes while you switch clips.
+- Copy for Discord and 9:16 clips decode the video on the graphics card when it supports the codec: about twice as fast, with the same file.
 - Releases attach the license texts (`HuntReplayStudio-licenses.zip`) and `SHA256SUMS.txt` beside the EXE. Publishing runs apart from the build, with its action pinned to a commit.
 
 ### Fixed

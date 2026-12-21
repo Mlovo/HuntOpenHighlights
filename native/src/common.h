@@ -80,6 +80,11 @@ using Buffer = std::unique_ptr<AVBufferRef, BufferDelete>;
 inline Frame make_frame() { auto* p = av_frame_alloc(); if (!p) throw std::bad_alloc(); return Frame(p); }
 inline Packet make_packet() { auto* p = av_packet_alloc(); if (!p) throw std::bad_alloc(); return Packet(p); }
 Codec audio_encoder(); // AAC stereo 48 kHz, the format Studio records (audio.cpp).
+// GPU decoding through D3D11VA (player.cpp): the decoder with a D3D11VA configuration (native av1, h264, hevc; not
+// libdav1d), the get_format that picks D3D11, and whether that decoder gives a D3D11 frame for the file on this GPU.
+const AVCodec* d3d11_decoder(AVCodecID id);
+AVPixelFormat prefer_d3d11(AVCodecContext* codec, const AVPixelFormat* formats);
+bool decodes_on_gpu(const std::string& filename, int stream, const AVCodec* decoder, AVBufferRef* gpu);
 
 // Cropping the container asks for (MP4 'clap'): the AMF AV1 encoder pads e.g. 1922 to 1928 and asks for the 6 padded
 // columns to be cropped. Decoders return the full coded picture, so without this the padding shows as a green stripe.

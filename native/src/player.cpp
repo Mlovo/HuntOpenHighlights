@@ -397,7 +397,7 @@ struct PlayerImpl {
     }
 };
 
-static AVPixelFormat prefer_d3d11(AVCodecContext* codec, const AVPixelFormat* formats) {
+AVPixelFormat prefer_d3d11(AVCodecContext* codec, const AVPixelFormat* formats) {
     for (const AVPixelFormat* format = formats; *format != AV_PIX_FMT_NONE; ++format)
         if (*format == AV_PIX_FMT_D3D11) return *format;
     return avcodec_default_get_format(codec, formats);
@@ -405,7 +405,7 @@ static AVPixelFormat prefer_d3d11(AVCodecContext* codec, const AVPixelFormat* fo
 
 // The decoder FFmpeg prefers for a codec can be software-only and ignore hw_device_ctx (libdav1d for AV1),
 // so look for one that has a D3D11VA configuration (the native av1, h264, hevc decoders).
-static const AVCodec* d3d11_decoder(AVCodecID id) {
+const AVCodec* d3d11_decoder(AVCodecID id) {
     void* it = nullptr;
     while (const AVCodec* codec = av_codec_iterate(&it)) {
         if (codec->id != id || !av_codec_is_decoder(codec)) continue;
@@ -418,7 +418,7 @@ static const AVCodec* d3d11_decoder(AVCodecID id) {
 
 // True when the decoder outputs a D3D11 frame for this file on this GPU. A GPU without the codec's decode profile
 // makes the native av1 decoder fail outright (it has no software path), so this is checked before playback.
-static bool decodes_on_gpu(const std::string& filename, int stream, const AVCodec* decoder, AVBufferRef* gpu) {
+bool decodes_on_gpu(const std::string& filename, int stream, const AVCodec* decoder, AVBufferRef* gpu) {
     AVFormatContext* format = nullptr;
     if (avformat_open_input(&format, filename.c_str(), nullptr, nullptr) < 0) return false;
     bool ok = false;

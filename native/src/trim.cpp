@@ -955,6 +955,33 @@ void concat(const wchar_t* const* source_paths, const double* starts, const doub
     if (progress_cb) progress_cb(user, 1.0);
 }
 
+// Pictures a clip decoded on the GPU keeps there before the oldest is copied to memory (see reel).
+constexpr size_t gpu_copy_delay = 4;
+
+// A clip's video decoder. A game recording's AV1 has one tile per picture, which keeps libdav1d on about one core: it
+// decoded slower than the scaling and encoding together, so the GPU decodes when it can, as in the player.
+static Codec open_video_decoder(const wchar_t* path, AVFormatContext* format, int video, AVBufferRef* gpu, size_t number) {
+    const AVCodecParameters* par = format->streams[video]->codecpar;
+    const AVCodec* hardware = gpu ? d3d11_decoder(par->codec_id) : nullptr;
+    bool gpu_decodes = hardware && decodes_on_gpu(utf8(path), video, hardware, gpu);
+    if (hardware && !gpu_decodes) ffmpeg_detail.clear(); // The GPU's refusal ("doesn't support hardware accelerated AV1") must not tag later errors.
+    const AVCodec* decoder = gpu_decodes ? hardware : avcodec_find_decoder(par->codec_id);
+    if (!decoder) throw std::runtime_error("Clip " + std::to_string(number) + " uses a video codec this build cannot decode.");
+    Codec dec(avcodec_alloc_context3(decoder));
+    if (!dec) throw std::bad_alloc();
+    avcheck(avcodec_parameters_to_context(dec.get(), par), "Configure reel video decoder");
+    if (gpu_decodes) {
+        dec->hw_device_ctx = av_buffer_ref(gpu);
+        if (!dec->hw_device_ctx) throw std::bad_alloc();
+        dec->get_format = prefer_d3d11;
+        dec->extra_hw_frames = static_cast<int>(gpu_copy_delay) + 1; // The pictures reel() holds on the GPU.
+    } else {
+        dec->thread_count = 0; // Let FFmpeg pick the thread count for this machine.
+    }
+    avcheck(avcodec_open2(dec.get(), decoder, nullptr), "Open reel video decoder");
+    return dec;
+}
+
 // video_bitrate 0 picks one from the first clip; any other value is a strict cap for a file that must fit a size.
 void reel(const wchar_t* const* source_paths, const double* starts, const double* ends, int32_t count,
           const wchar_t* target_path, int32_t width, int32_t height, double* used_starts,
@@ -1028,6 +1055,12 @@ void reel(const wchar_t* const* source_paths, const double* starts, const double
     auto encoded = make_packet();
     Frame converted;
     Sws sws;
+    // shortcut: the default GPU decodes; on a PC whose other GPU is the one with the clips' codec, the CPU decodes. Use
+    // the recording GPU (hr_config gpu_device) if such PCs turn up.
+    AVBufferRef* device = nullptr;
+    if (av_hwdevice_ctx_create(&device, AV_HWDEVICE_TYPE_D3D11VA, nullptr, nullptr, 0) < 0) ffmpeg_detail.clear();
+    Buffer gpu(device);
+    auto copied = make_frame(); // A picture decoded on the GPU, in memory.
     int64_t offset_us = 0, last_pts = AV_NOPTS_VALUE;
     int frames = 0;
     auto drain = [&] {
@@ -1043,13 +1076,7 @@ void reel(const wchar_t* const* source_paths, const double* starts, const double
     for (size_t n = 0; n < inputs.size(); ++n) {
         auto& input = *inputs[n];
         AVStream* vst = input.format->streams[input.video];
-        const AVCodec* decoder = avcodec_find_decoder(vst->codecpar->codec_id);
-        if (!decoder) throw std::runtime_error("Clip " + std::to_string(n + 1) + " uses a video codec this build cannot decode.");
-        Codec dec(avcodec_alloc_context3(decoder));
-        if (!dec) throw std::bad_alloc();
-        avcheck(avcodec_parameters_to_context(dec.get(), vst->codecpar), "Configure reel video decoder");
-        dec->thread_count = 0; // Let FFmpeg pick the thread count for this machine.
-        avcheck(avcodec_open2(dec.get(), decoder, nullptr), "Open reel video decoder");
+        Codec dec = open_video_decoder(source_paths[n], input.format, input.video, gpu.get(), n + 1);
         avcheck(av_seek_frame(input.format, input.video, av_rescale_q(input.start_us, microseconds, vst->time_base), AVSEEK_FLAG_BACKWARD),
             "Seek clip for the reel");
         int64_t frame_us = vst->avg_frame_rate.num > 0 ? av_rescale_q(1, av_inv_q(vst->avg_frame_rate), microseconds) : 16'667;
@@ -1097,17 +1124,40 @@ void reel(const wchar_t* const* source_paths, const double* starts, const double
                 progress_cb(user, std::clamp(static_cast<double>(offset_us + rel_us) / static_cast<double>(total_us), 0.0, 0.99)) != 0)
                 throw std::runtime_error("Reel cancelled by the user.");
         };
+        std::deque<Frame> on_gpu; // Decoded on the GPU, not yet copied to memory.
+        // Encodes a decoded picture, or with none the pictures left on the GPU. A GPU picture is copied a few pictures
+        // later: copied at once, every copy waited for the GPU to finish it and all took as long as decoding on the CPU.
+        auto take = [&](AVFrame* frame) {
+            bool gpu_picture = frame && frame->format == AV_PIX_FMT_D3D11;
+            if (gpu_picture) { on_gpu.push_back(make_frame()); av_frame_move_ref(on_gpu.back().get(), frame); }
+            // A picture in memory (the decoder left the GPU mid-clip) comes after the ones still on the GPU.
+            while (!video_done && !on_gpu.empty() && (!gpu_picture || on_gpu.size() > gpu_copy_delay)) {
+                avcheck(av_hwframe_transfer_data(copied.get(), on_gpu.front().get(), 0), "Copy a decoded picture from the GPU");
+                // Timestamps, and the top and left crop a decoder leaves on a GPU picture.
+                avcheck(av_frame_copy_props(copied.get(), on_gpu.front().get()), "Copy decoded picture properties");
+                avcheck(av_frame_apply_cropping(copied.get(), AV_FRAME_CROP_UNALIGNED), "Crop a decoded picture");
+                on_gpu.pop_front();
+                encode(copied.get());
+                av_frame_unref(copied.get());
+            }
+            if (frame && !gpu_picture) { encode(frame); av_frame_unref(frame); }
+        };
         while (!(video_done && sound.done()) && av_read_frame(input.format, packet.get()) >= 0) {
             if (!sound.feed(packet.get()) && packet->stream_index == input.video && !video_done) {
-                if (avcodec_send_packet(dec.get(), packet.get()) >= 0)
-                    while (!video_done && avcodec_receive_frame(dec.get(), decoded.get()) == 0) { encode(decoded.get()); av_frame_unref(decoded.get()); }
+                int sent = avcodec_send_packet(dec.get(), packet.get());
+                // A GPU that fails a picture is busy or lost, not reading a damaged packet: stop, rather than report
+                // success with the picture broken up to the next keyframe.
+                if (sent < 0 && sent != AVERROR_INVALIDDATA && dec->hw_device_ctx) avcheck(sent, "Decode a picture on the GPU");
+                if (sent >= 0)
+                    while (!video_done && avcodec_receive_frame(dec.get(), decoded.get()) == 0) take(decoded.get());
             }
             av_packet_unref(packet.get());
         }
         if (!video_done) {
             avcodec_send_packet(dec.get(), nullptr); // End of file inside the segment: take the frames still in the decoder.
-            while (!video_done && avcodec_receive_frame(dec.get(), decoded.get()) == 0) { encode(decoded.get()); av_frame_unref(decoded.get()); }
+            while (!video_done && avcodec_receive_frame(dec.get(), decoded.get()) == 0) take(decoded.get());
         }
+        take(nullptr);
         if (origin_us == AV_NOPTS_VALUE) throw std::runtime_error("Segment " + std::to_string(n + 1) + " has no picture in its time range.");
         if (used_starts) used_starts[n] = static_cast<double>(origin_us - input.file_start) / 1'000'000.0;
         if (mixed) mixed->add(sound.mix(origin_us, static_cast<size_t>(segment_end_us * mixed_rate / 1'000'000)), offset_us, last_dts);
