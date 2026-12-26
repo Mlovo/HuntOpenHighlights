@@ -2,7 +2,7 @@
 
 All notable changes to **HuntReplay Studio** are documented in this file.
 
-## [Unreleased]
+## [0.2.5] - 2026-12-26
 
 ### Changed
 - Saving settings restarts the buffer only when video, audio or replay settings change; other changes apply at once and keep the replay buffer.
